@@ -1,0 +1,112 @@
+import { createFileRoute } from "@tanstack/react-router";
+import { Topbar } from "@/components/Topbar";
+import { StatCard } from "@/components/StatCard";
+import { Button } from "@/components/ui/button";
+import {
+  Select,
+  SelectContent,
+  SelectItem,
+  SelectTrigger,
+  SelectValue,
+} from "@/components/ui/select";
+import { Download } from "lucide-react";
+import { useInvoices, type InvoiceStatus } from "@/lib/invoicesStore";
+import { cn } from "@/lib/utils";
+import { toast } from "sonner";
+
+export const Route = createFileRoute("/admin/billing")({
+  component: BillingPage,
+});
+
+const tone: Record<string, string> = {
+  Paid: "bg-success/10 text-success",
+  Pending: "bg-warning/15 text-warning-foreground",
+  Overdue: "bg-destructive/10 text-destructive",
+};
+
+function BillingPage() {
+  const { invoices, setStatus } = useInvoices();
+  const outstanding = invoices.filter(i => i.status !== "Paid").reduce((s, i) => s + i.amount, 0);
+  const paid = invoices.filter(i => i.status === "Paid").reduce((s, i) => s + i.amount, 0);
+
+  function update(id: string, status: InvoiceStatus) {
+    setStatus(id, status);
+    toast.success(`${id} → ${status}`);
+  }
+
+  return (
+    <>
+      <Topbar
+        title="Billing"
+        subtitle="Invoices, dues and revenue"
+        action={
+          <Button size="sm" variant="outline" className="gap-1.5 ml-1">
+            <Download className="h-4 w-4" /> Export
+          </Button>
+        }
+      />
+      <div className="px-6 lg:px-10 py-8 space-y-8">
+        <section className="grid gap-4 sm:grid-cols-3">
+          <StatCard label="Revenue MTD" value="$48,210" delta={6.4} accent />
+          <StatCard label="Collected" value={`$${paid.toLocaleString()}`} delta={2.1} hint="this cycle" />
+          <StatCard label="Outstanding" value={`$${outstanding.toLocaleString()}`} delta={-1.4} hint="3 invoices" />
+        </section>
+
+        <div className="rounded-xl border border-border bg-card overflow-hidden">
+          <div className="px-5 py-4 border-b border-border flex items-center justify-between">
+            <div className="font-display text-lg">Invoices</div>
+            <span className="text-xs text-muted-foreground">{invoices.length} total</span>
+          </div>
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead className="bg-secondary/40 text-muted-foreground">
+                <tr className="text-left">
+                  <th className="font-medium px-5 py-3">Invoice</th>
+                  <th className="font-medium px-5 py-3">Member</th>
+                  <th className="font-medium px-5 py-3">Issued</th>
+                  <th className="font-medium px-5 py-3">Due</th>
+                  <th className="font-medium px-5 py-3">Status</th>
+                  <th className="font-medium px-5 py-3 text-right">Amount</th>
+                  <th className="font-medium px-5 py-3 text-right">Update</th>
+                </tr>
+              </thead>
+              <tbody>
+                {invoices.map((i) => (
+                  <tr key={i.id} className="border-t border-border hover:bg-secondary/30">
+                    <td className="px-5 py-3.5 font-mono text-xs">{i.id}</td>
+                    <td className="px-5 py-3.5 font-medium">{i.member}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">{i.issued}</td>
+                    <td className="px-5 py-3.5 text-muted-foreground">{i.due}</td>
+                    <td className="px-5 py-3.5">
+                      <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", tone[i.status])}>{i.status}</span>
+                    </td>
+                    <td className="px-5 py-3.5 text-right font-medium">${i.amount}</td>
+                    <td className="px-5 py-3.5 text-right">
+                      <div className="flex justify-end gap-2">
+                        <Select value={i.status} onValueChange={(v) => update(i.id, v as InvoiceStatus)}>
+                          <SelectTrigger className="h-8 w-28 text-xs">
+                            <SelectValue />
+                          </SelectTrigger>
+                          <SelectContent>
+                            <SelectItem value="Paid">Paid</SelectItem>
+                            <SelectItem value="Pending">Pending</SelectItem>
+                            <SelectItem value="Overdue">Overdue</SelectItem>
+                          </SelectContent>
+                        </Select>
+                        {i.status !== "Paid" && (
+                          <Button size="sm" variant="outline" onClick={() => update(i.id, "Paid")}>
+                            Mark paid
+                          </Button>
+                        )}
+                      </div>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      </div>
+    </>
+  );
+}
