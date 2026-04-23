@@ -1,11 +1,15 @@
 import { createFileRoute, Outlet, Navigate } from "@tanstack/react-router";
 import { Loader2 } from "lucide-react";
 import { AppSidebar } from "@/components/AppSidebar";
+import { MobileNav } from "@/components/MobileNav";
 import { useAuth } from "@/lib/auth";
 
 export const Route = createFileRoute("/portal")({
   head: () => ({
-    meta: [{ title: "Member portal · Forma" }, { name: "description", content: "Your Forma membership." }],
+    meta: [
+      { title: "Member portal · GYM OS" },
+      { name: "description", content: "Your GYM OS membership." },
+    ],
   }),
   component: PortalLayout,
 });
@@ -27,9 +31,10 @@ function PortalLayout() {
   return (
     <div className="min-h-screen flex bg-background">
       <AppSidebar variant="member" />
-      <main className="flex-1 min-w-0">
+      <main className="flex-1 min-w-0 pb-20 md:pb-0">
         <Outlet />
       </main>
+      <MobileNav variant="member" />
     </div>
   );
 }

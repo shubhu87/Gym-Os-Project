@@ -10,20 +10,26 @@ import { useAuth } from "@/lib/auth";
 export const Route = createFileRoute("/login/member")({
   head: () => ({
     meta: [
-      { title: "Member sign in · Forma" },
-      { name: "description", content: "Sign in to your Forma member portal." },
+      { title: "Member sign in · GYM OS" },
+      { name: "description", content: "Sign in to your GYM OS member portal." },
     ],
   }),
   component: MemberLogin,
 });
 
 function MemberLogin() {
-  const { signIn } = useAuth();
+  const { signIn, user, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!authLoading && user?.role === "member") {
+      navigate({ to: "/portal" });
+    }
+  }, [authLoading, navigate, user]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -41,7 +47,7 @@ function MemberLogin() {
 
   return (
     <AuthShell
-      eyebrow="Forma · Member portal"
+      eyebrow="GYM OS · Member portal"
       title={
         <>
           Train with <em className="text-accent not-italic">intention</em>.
@@ -113,7 +119,7 @@ function MemberLogin() {
         </Button>
 
         <div className="text-xs text-muted-foreground text-center">
-          Demo build — any email and a 4+ character password works.
+          Use the credentials created by admin from the Members section.
         </div>
       </form>
     </AuthShell>

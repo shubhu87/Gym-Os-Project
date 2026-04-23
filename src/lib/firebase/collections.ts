@@ -1,0 +1,18 @@
+export const collections = {
+  users: "users",
+  plans: "plans",
+  subscriptions: "subscriptions",
+  invoices: "invoices",
+  notifications: "notifications",
+  members: "members",
+  trainers: "trainers",
+  classes: "classes",
+  slots: "slots",
+  checkins: "checkins",
+  inventory: "inventory",
+  payments: "payments",
+  assignments: "assignments",
+  salaryRecords: "salaryRecords",
+  appSettings: "appSettings",
+  pendingAdmins: "pendingAdmins",
+} as const;

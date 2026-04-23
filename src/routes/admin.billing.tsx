@@ -26,12 +26,29 @@ const tone: Record<string, string> = {
 
 function BillingPage() {
   const { invoices, setStatus } = useInvoices();
-  const outstanding = invoices.filter(i => i.status !== "Paid").reduce((s, i) => s + i.amount, 0);
-  const paid = invoices.filter(i => i.status === "Paid").reduce((s, i) => s + i.amount, 0);
+  const outstanding = invoices.filter((i) => i.status !== "Paid").reduce((s, i) => s + i.amount, 0);
+  const paid = invoices.filter((i) => i.status === "Paid").reduce((s, i) => s + i.amount, 0);
 
   function update(id: string, status: InvoiceStatus) {
     setStatus(id, status);
     toast.success(`${id} → ${status}`);
+  }
+  function exportInvoices() {
+    const csv = [
+      ["Invoice", "Member", "Issued", "Due", "Status", "Amount"],
+      ...invoices.map((i) => [i.id, i.member, i.issued, i.due, i.status, String(i.amount)]),
+    ]
+      .map((row) => row.map((cell) => `"${cell.replaceAll('"', '""')}"`).join(","))
+      .join("\n");
+
+    const blob = new Blob([csv], { type: "text/csv;charset=utf-8;" });
+    const url = URL.createObjectURL(blob);
+    const anchor = document.createElement("a");
+    anchor.href = url;
+    anchor.download = `billing-export-${new Date().toISOString().slice(0, 10)}.csv`;
+    anchor.click();
+    URL.revokeObjectURL(url);
+    toast.success("Invoice export downloaded");
   }
 
   return (
@@ -40,7 +57,7 @@ function BillingPage() {
         title="Billing"
         subtitle="Invoices, dues and revenue"
         action={
-          <Button size="sm" variant="outline" className="gap-1.5 ml-1">
+          <Button size="sm" variant="outline" className="gap-1.5 ml-1" onClick={exportInvoices}>
             <Download className="h-4 w-4" /> Export
           </Button>
         }
@@ -48,8 +65,18 @@ function BillingPage() {
       <div className="px-6 lg:px-10 py-8 space-y-8">
         <section className="grid gap-4 sm:grid-cols-3">
           <StatCard label="Revenue MTD" value="$48,210" delta={6.4} accent />
-          <StatCard label="Collected" value={`$${paid.toLocaleString()}`} delta={2.1} hint="this cycle" />
-          <StatCard label="Outstanding" value={`$${outstanding.toLocaleString()}`} delta={-1.4} hint="3 invoices" />
+          <StatCard
+            label="Collected"
+            value={`$${paid.toLocaleString()}`}
+            delta={2.1}
+            hint="this cycle"
+          />
+          <StatCard
+            label="Outstanding"
+            value={`$${outstanding.toLocaleString()}`}
+            delta={-1.4}
+            hint="3 invoices"
+          />
         </section>
 
         <div className="rounded-xl border border-border bg-card overflow-hidden">
@@ -78,12 +105,22 @@ function BillingPage() {
                     <td className="px-5 py-3.5 text-muted-foreground">{i.issued}</td>
                     <td className="px-5 py-3.5 text-muted-foreground">{i.due}</td>
                     <td className="px-5 py-3.5">
-                      <span className={cn("text-xs px-2 py-0.5 rounded-full font-medium", tone[i.status])}>{i.status}</span>
+                      <span
+                        className={cn(
+                          "text-xs px-2 py-0.5 rounded-full font-medium",
+                          tone[i.status],
+                        )}
+                      >
+                        {i.status}
+                      </span>
                     </td>
                     <td className="px-5 py-3.5 text-right font-medium">${i.amount}</td>
                     <td className="px-5 py-3.5 text-right">
                       <div className="flex justify-end gap-2">
-                        <Select value={i.status} onValueChange={(v) => update(i.id, v as InvoiceStatus)}>
+                        <Select
+                          value={i.status}
+                          onValueChange={(v) => update(i.id, v as InvoiceStatus)}
+                        >
                           <SelectTrigger className="h-8 w-28 text-xs">
                             <SelectValue />
                           </SelectTrigger>

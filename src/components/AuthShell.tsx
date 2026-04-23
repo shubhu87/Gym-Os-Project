@@ -20,9 +20,9 @@ export function AuthShell({ eyebrow, title, subtitle, side, children, footer }: 
       <div className="flex flex-col px-6 sm:px-10 lg:px-16 py-8">
         <Link to="/" className="flex items-center gap-2.5 w-fit">
           <div className="h-9 w-9 rounded-md bg-primary text-primary-foreground grid place-items-center font-display text-xl leading-none">
-            ƒ
+            G
           </div>
-          <span className="font-display text-xl">Forma</span>
+          <span className="font-display text-xl">GYM OS</span>
         </Link>
 
         <div className="flex-1 flex items-center">
@@ -37,7 +37,7 @@ export function AuthShell({ eyebrow, title, subtitle, side, children, footer }: 
           </div>
         </div>
 
-        <div className="text-xs text-muted-foreground">© Forma {new Date().getFullYear()}</div>
+        <div className="text-xs text-muted-foreground">© GYM OS {new Date().getFullYear()}</div>
       </div>
 
       {/* Right — editorial side */}

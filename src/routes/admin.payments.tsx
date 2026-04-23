@@ -42,6 +42,9 @@ function PaymentsPage() {
     setStatus(id, status);
     toast.message(`Status updated to ${status}`);
   }
+  function sendReminder(id: string, member: string) {
+    toast.success("Payment reminder sent", { description: `${member} · ${id}` });
+  }
 
   return (
     <>
@@ -101,10 +104,7 @@ function PaymentsPage() {
                 </div>
                 <div className="flex items-center gap-3 flex-wrap">
                   <span
-                    className={cn(
-                      "text-xs px-2 py-0.5 rounded-full font-medium",
-                      tone[i.status],
-                    )}
+                    className={cn("text-xs px-2 py-0.5 rounded-full font-medium", tone[i.status])}
                   >
                     {i.status}
                   </span>
@@ -126,7 +126,12 @@ function PaymentsPage() {
 
                   {i.status !== "Paid" ? (
                     <>
-                      <Button size="sm" variant="outline" className="gap-1.5">
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        className="gap-1.5"
+                        onClick={() => sendReminder(i.id, i.member)}
+                      >
                         <Send className="h-3.5 w-3.5" /> Remind
                       </Button>
                       <Button

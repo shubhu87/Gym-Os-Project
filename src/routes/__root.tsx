@@ -2,6 +2,7 @@ import { Outlet, Link, createRootRoute, HeadContent, Scripts } from "@tanstack/r
 import { AuthProvider } from "@/lib/auth";
 import { NotificationProvider } from "@/lib/notifications";
 import { InvoicesProvider } from "@/lib/invoicesStore";
+import { PlansProvider } from "@/lib/plansStore";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/hooks/use-theme";
 
@@ -35,10 +36,17 @@ export const Route = createRootRoute({
       { charSet: "utf-8" },
       { name: "viewport", content: "width=device-width, initial-scale=1" },
       { title: "GYM OS — The Operating System for Modern Gyms" },
-      { name: "description", content: "GYM OS is a powerful gym ERP for managing members, check-ins, classes, billing, and more." },
+      {
+        name: "description",
+        content:
+          "GYM OS is a powerful gym ERP for managing members, check-ins, classes, billing, and more.",
+      },
       { name: "author", content: "GYM OS" },
       { property: "og:title", content: "GYM OS — The Operating System for Modern Gyms" },
-      { property: "og:description", content: "A powerful gym ERP for managing members, check-ins, classes, and billing." },
+      {
+        property: "og:description",
+        content: "A powerful gym ERP for managing members, check-ins, classes, and billing.",
+      },
       { property: "og:type", content: "website" },
       { name: "twitter:card", content: "summary" },
       { name: "twitter:site", content: "@GYMOS" },
@@ -77,10 +85,12 @@ function RootComponent() {
     <ThemeProvider>
       <AuthProvider>
         <NotificationProvider>
-          <InvoicesProvider>
-            <Outlet />
-            <Toaster />
-          </InvoicesProvider>
+          <PlansProvider>
+            <InvoicesProvider>
+              <Outlet />
+              <Toaster />
+            </InvoicesProvider>
+          </PlansProvider>
         </NotificationProvider>
       </AuthProvider>
     </ThemeProvider>

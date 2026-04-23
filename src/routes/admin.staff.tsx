@@ -4,6 +4,7 @@ import { Button } from "@/components/ui/button";
 import { Plus, Mail, Phone } from "lucide-react";
 import { staff } from "@/lib/mock";
 import { cn } from "@/lib/utils";
+import { toast } from "sonner";
 
 export const Route = createFileRoute("/admin/staff")({
   component: StaffPage,
@@ -24,7 +25,11 @@ function StaffPage() {
         title="Staff"
         subtitle={`${staff.length} active · $${totalPayroll.toLocaleString()} monthly payroll`}
         action={
-          <Button size="sm" className="gap-1.5 ml-1">
+          <Button
+            size="sm"
+            className="gap-1.5 ml-1"
+            onClick={() => toast.message("New staff form will open here")}
+          >
             <Plus className="h-4 w-4" /> New staff
           </Button>
         }
@@ -38,7 +43,14 @@ function StaffPage() {
               </div>
               <div className="flex-1 min-w-0">
                 <div className="font-display text-lg leading-tight">{m.name}</div>
-                <span className={cn("text-[11px] mt-1 inline-block px-2 py-0.5 rounded-full font-medium", roleTone[m.role])}>{m.role}</span>
+                <span
+                  className={cn(
+                    "text-[11px] mt-1 inline-block px-2 py-0.5 rounded-full font-medium",
+                    roleTone[m.role],
+                  )}
+                >
+                  {m.role}
+                </span>
               </div>
             </div>
             <dl className="mt-4 space-y-2 text-xs">
@@ -60,8 +72,17 @@ function StaffPage() {
               </div>
             </div>
             <div className="mt-4 flex gap-2">
-              <Button size="sm" variant="outline" className="flex-1">View</Button>
-              <Button size="sm" variant="ghost">Edit</Button>
+              <Button
+                size="sm"
+                variant="outline"
+                className="flex-1"
+                onClick={() => toast.message(`Viewing ${m.name}`)}
+              >
+                View
+              </Button>
+              <Button size="sm" variant="ghost" onClick={() => toast.message(`Editing ${m.name}`)}>
+                Edit
+              </Button>
             </div>
           </article>
         ))}

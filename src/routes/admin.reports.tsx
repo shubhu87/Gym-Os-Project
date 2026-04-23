@@ -2,8 +2,20 @@ import { createFileRoute } from "@tanstack/react-router";
 import { Topbar } from "@/components/Topbar";
 import { StatCard } from "@/components/StatCard";
 import {
-  AreaChart, Area, XAxis, YAxis, ResponsiveContainer, Tooltip,
-  PieChart, Pie, Cell, LineChart, Line, BarChart, Bar, CartesianGrid,
+  AreaChart,
+  Area,
+  XAxis,
+  YAxis,
+  ResponsiveContainer,
+  Tooltip,
+  PieChart,
+  Pie,
+  Cell,
+  LineChart,
+  Line,
+  BarChart,
+  Bar,
+  CartesianGrid,
 } from "recharts";
 import { revenue30d, planMix, retention12m, checkInsByHour } from "@/lib/mock";
 
@@ -12,7 +24,12 @@ export const Route = createFileRoute("/admin/reports")({
 });
 
 const PIE = ["var(--color-primary)", "var(--color-accent)", "var(--color-muted-foreground)"];
-const tooltipStyle = { background: "var(--color-card)", border: "1px solid var(--color-border)", borderRadius: 8, fontSize: 12 };
+const tooltipStyle = {
+  background: "var(--color-card)",
+  border: "1px solid var(--color-border)",
+  borderRadius: 8,
+  fontSize: 12,
+};
 
 function ReportsPage() {
   const total = planMix.reduce((s, p) => s + p.value, 0);
@@ -44,11 +61,32 @@ function ReportsPage() {
                       <stop offset="100%" stopColor="var(--color-primary)" stopOpacity={0} />
                     </linearGradient>
                   </defs>
-                  <CartesianGrid stroke="var(--color-border)" strokeDasharray="2 4" vertical={false} />
-                  <XAxis dataKey="d" tickLine={false} axisLine={false} stroke="var(--color-muted-foreground)" fontSize={11} />
-                  <YAxis tickLine={false} axisLine={false} stroke="var(--color-muted-foreground)" fontSize={11} />
+                  <CartesianGrid
+                    stroke="var(--color-border)"
+                    strokeDasharray="2 4"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="d"
+                    tickLine={false}
+                    axisLine={false}
+                    stroke="var(--color-muted-foreground)"
+                    fontSize={11}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    stroke="var(--color-muted-foreground)"
+                    fontSize={11}
+                  />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Area type="monotone" dataKey="v" stroke="var(--color-primary)" strokeWidth={2} fill="url(#rep1)" />
+                  <Area
+                    type="monotone"
+                    dataKey="v"
+                    stroke="var(--color-primary)"
+                    strokeWidth={2}
+                    fill="url(#rep1)"
+                  />
                 </AreaChart>
               </ResponsiveContainer>
             </div>
@@ -59,8 +97,17 @@ function ReportsPage() {
             <div className="h-60">
               <ResponsiveContainer width="100%" height="100%">
                 <PieChart>
-                  <Pie data={planMix} dataKey="value" nameKey="name" innerRadius={48} outerRadius={84} paddingAngle={2}>
-                    {planMix.map((_, i) => <Cell key={i} fill={PIE[i]} />)}
+                  <Pie
+                    data={planMix}
+                    dataKey="value"
+                    nameKey="name"
+                    innerRadius={48}
+                    outerRadius={84}
+                    paddingAngle={2}
+                  >
+                    {planMix.map((_, i) => (
+                      <Cell key={i} fill={PIE[i]} />
+                    ))}
                   </Pie>
                   <Tooltip contentStyle={tooltipStyle} />
                 </PieChart>
@@ -73,7 +120,9 @@ function ReportsPage() {
                     <span className="h-2.5 w-2.5 rounded-full" style={{ background: PIE[i] }} />
                     {p.name}
                   </span>
-                  <span className="text-muted-foreground">{p.value} · {Math.round((p.value / total) * 100)}%</span>
+                  <span className="text-muted-foreground">
+                    {p.value} · {Math.round((p.value / total) * 100)}%
+                  </span>
                 </li>
               ))}
             </ul>
@@ -86,11 +135,33 @@ function ReportsPage() {
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <LineChart data={retention12m}>
-                  <CartesianGrid stroke="var(--color-border)" strokeDasharray="2 4" vertical={false} />
-                  <XAxis dataKey="m" tickLine={false} axisLine={false} stroke="var(--color-muted-foreground)" fontSize={11} />
-                  <YAxis domain={[80, 100]} tickLine={false} axisLine={false} stroke="var(--color-muted-foreground)" fontSize={11} />
+                  <CartesianGrid
+                    stroke="var(--color-border)"
+                    strokeDasharray="2 4"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="m"
+                    tickLine={false}
+                    axisLine={false}
+                    stroke="var(--color-muted-foreground)"
+                    fontSize={11}
+                  />
+                  <YAxis
+                    domain={[80, 100]}
+                    tickLine={false}
+                    axisLine={false}
+                    stroke="var(--color-muted-foreground)"
+                    fontSize={11}
+                  />
                   <Tooltip contentStyle={tooltipStyle} />
-                  <Line type="monotone" dataKey="v" stroke="var(--color-accent)" strokeWidth={2} dot={{ r: 3 }} />
+                  <Line
+                    type="monotone"
+                    dataKey="v"
+                    stroke="var(--color-accent)"
+                    strokeWidth={2}
+                    dot={{ r: 3 }}
+                  />
                 </LineChart>
               </ResponsiveContainer>
             </div>
@@ -100,9 +171,24 @@ function ReportsPage() {
             <div className="h-64">
               <ResponsiveContainer width="100%" height="100%">
                 <BarChart data={checkInsByHour}>
-                  <CartesianGrid stroke="var(--color-border)" strokeDasharray="2 4" vertical={false} />
-                  <XAxis dataKey="h" tickLine={false} axisLine={false} stroke="var(--color-muted-foreground)" fontSize={11} />
-                  <YAxis tickLine={false} axisLine={false} stroke="var(--color-muted-foreground)" fontSize={11} />
+                  <CartesianGrid
+                    stroke="var(--color-border)"
+                    strokeDasharray="2 4"
+                    vertical={false}
+                  />
+                  <XAxis
+                    dataKey="h"
+                    tickLine={false}
+                    axisLine={false}
+                    stroke="var(--color-muted-foreground)"
+                    fontSize={11}
+                  />
+                  <YAxis
+                    tickLine={false}
+                    axisLine={false}
+                    stroke="var(--color-muted-foreground)"
+                    fontSize={11}
+                  />
                   <Tooltip contentStyle={tooltipStyle} />
                   <Bar dataKey="v" fill="var(--color-primary)" radius={[4, 4, 0, 0]} />
                 </BarChart>

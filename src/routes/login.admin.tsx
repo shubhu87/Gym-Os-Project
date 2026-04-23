@@ -18,12 +18,18 @@ export const Route = createFileRoute("/login/admin")({
 });
 
 function AdminLogin() {
-  const { signIn } = useAuth();
+  const { signIn, user, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
   const [email, setEmail] = React.useState("");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
+
+  React.useEffect(() => {
+    if (!authLoading && (user?.role === "admin" || user?.role === "superadmin")) {
+      navigate({ to: "/admin" });
+    }
+  }, [authLoading, navigate, user]);
 
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
@@ -63,7 +69,8 @@ function AdminLogin() {
             One powerful platform for every part of your gym.
           </div>
           <p className="text-sm text-muted-foreground leading-relaxed">
-            Members, billing, attendance, leads and WhatsApp automation. Built for ambitious operators.
+            Members, billing, attendance, leads and WhatsApp automation. Built for ambitious
+            operators.
           </p>
         </div>
       }
@@ -111,9 +118,7 @@ function AdminLogin() {
           {!loading && <ArrowRight className="h-4 w-4" />}
         </Button>
 
-        <div className="text-xs text-muted-foreground text-center">
-          Demo build — any email and a 4+ character password works.
-        </div>
+        <div className="text-xs text-muted-foreground text-center">Fast secure login for gym admins.</div>
       </form>
     </AuthShell>
   );

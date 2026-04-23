@@ -14,13 +14,16 @@ import {
   BarChart3,
   Bell,
   Boxes,
-  Wallet,
 } from "lucide-react";
 import { cn } from "@/lib/utils";
 
-type NavItem = { to: string; label: string; icon: React.ComponentType<{ className?: string }> };
+export type NavItem = {
+  to: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+};
 
-const adminNav: { section: string; items: NavItem[] }[] = [
+export const adminNav: { section: string; items: NavItem[] }[] = [
   {
     section: "Overview",
     items: [
@@ -49,7 +52,7 @@ const adminNav: { section: string; items: NavItem[] }[] = [
     section: "Finance",
     items: [
       { to: "/admin/billing", label: "Billing", icon: Receipt },
-      { to: "/admin/payments", label: "Payments", icon: Wallet },
+      { to: "/admin/payments", label: "Payments", icon: CreditCard },
       { to: "/admin/salary", label: "Trainer salary", icon: CreditCard },
     ],
   },
@@ -59,12 +62,11 @@ const adminNav: { section: string; items: NavItem[] }[] = [
   },
 ];
 
-const memberNav: NavItem[] = [
-  { to: "/portal", label: "My Plan", icon: CircleUserRound },
+export const memberNav: NavItem[] = [
+  { to: "/portal", label: "Dashboard", icon: CircleUserRound },
   { to: "/portal/check-ins", label: "Check-ins", icon: ScanLine },
   { to: "/portal/classes", label: "Classes", icon: CalendarDays },
   { to: "/portal/billing", label: "Billing", icon: CreditCard },
-  { to: "/portal/payments", label: "Pay now", icon: Wallet },
   { to: "/portal/notifications", label: "Notifications", icon: Bell },
 ];
 
@@ -80,10 +82,10 @@ export function AppSidebar({ variant }: { variant: "admin" | "member" }) {
       <div className="px-6 pt-7 pb-6">
         <Link to="/" className="flex items-center gap-2.5 group">
           <div className="h-8 w-8 rounded-md bg-primary text-primary-foreground grid place-items-center font-display text-lg leading-none">
-            ƒ
+            G
           </div>
           <div className="leading-tight">
-            <div className="font-display text-lg">Forma</div>
+            <div className="font-display text-lg">GYM OS</div>
             <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
               {variant === "admin" ? "Operations" : "Member"}
             </div>
@@ -116,11 +118,11 @@ export function AppSidebar({ variant }: { variant: "admin" | "member" }) {
 
       <div className="px-3 pb-5 border-t border-sidebar-border pt-4">
         <Link
-          to="/"
+          to={variant === "admin" ? "/admin/settings" : "/portal/settings"}
           className="flex items-center gap-3 px-3 py-2 rounded-md text-sm hover:bg-sidebar-accent transition-colors"
         >
           <Settings className="h-4 w-4" />
-          <span>Switch view</span>
+          <span>Settings</span>
         </Link>
       </div>
     </aside>
@@ -137,7 +139,7 @@ function NavLink({ item, active }: { item: NavItem; active: boolean }) {
           "flex items-center gap-3 px-3 py-2 rounded-md text-sm transition-all",
           active
             ? "bg-primary text-primary-foreground shadow-sm"
-            : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground"
+            : "text-sidebar-foreground/80 hover:bg-sidebar-accent hover:text-sidebar-foreground",
         )}
       >
         <Icon className="h-4 w-4 shrink-0" />

@@ -148,7 +148,7 @@
   --success: oklch(0.75 0.18 150);
   --success-foreground: oklch(0.15 0.02 250);
 
-  --warning: oklch(0.80 0.18 70);
+  --warning: oklch(0.8 0.18 70);
   --warning-foreground: oklch(0.15 0.02 250);
 
   --border: oklch(0.28 0.03 250);
@@ -156,10 +156,10 @@
   --ring: oklch(0.86 0.22 130);
 
   --chart-1: oklch(0.86 0.22 130);
-  --chart-2: oklch(0.70 0.18 200);
+  --chart-2: oklch(0.7 0.18 200);
   --chart-3: oklch(0.75 0.18 60);
   --chart-4: oklch(0.65 0.22 25);
-  --chart-5: oklch(0.70 0.20 300);
+  --chart-5: oklch(0.7 0.2 300);
 
   --sidebar: oklch(0.17 0.025 250);
   --sidebar-foreground: oklch(0.98 0.005 240);
@@ -175,7 +175,8 @@
   * {
     border-color: var(--color-border);
   }
-  html, body {
+  html,
+  body {
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
@@ -184,13 +185,22 @@
     -moz-osx-font-smoothing: grayscale;
     letter-spacing: -0.005em;
   }
-  h1, h2, h3, h4, .font-display {
+  html {
+    scroll-behavior: smooth;
+  }
+  h1,
+  h2,
+  h3,
+  h4,
+  .font-display {
     font-family: var(--font-display);
     font-feature-settings: "ss01", "ss03";
     letter-spacing: -0.035em;
     font-weight: 600;
   }
-  h1 { letter-spacing: -0.045em; }
+  h1 {
+    letter-spacing: -0.045em;
+  }
 }
 
 /* Subtle grain texture utility for premium feel */
@@ -203,10 +213,7 @@
   position: absolute;
   inset: 0;
   pointer-events: none;
-  background-image: radial-gradient(
-    oklch(0.5 0.02 270 / 0.03) 1px,
-    transparent 1px
-  );
+  background-image: radial-gradient(oklch(0.5 0.02 270 / 0.03) 1px, transparent 1px);
   background-size: 3px 3px;
   z-index: -1;
 }
@@ -214,20 +221,14 @@
 /* Premium gradient and shadow tokens */
 @layer base {
   :root {
-    --gradient-hero: radial-gradient(
-        1200px 600px at 80% -10%,
-        oklch(0.86 0.22 130 / 0.18),
-        transparent 60%
-      ),
-      radial-gradient(
-        900px 500px at -10% 110%,
-        oklch(0.75 0.18 60 / 0.14),
-        transparent 60%
-      );
-    --shadow-elegant: 0 1px 0 oklch(0.98 0.005 240 / 0.6) inset,
-      0 10px 40px -12px oklch(0.13 0.02 250 / 0.18);
-    --shadow-soft: 0 1px 2px oklch(0.13 0.02 250 / 0.06),
-      0 8px 24px -12px oklch(0.13 0.02 250 / 0.12);
+    --gradient-primary: linear-gradient(135deg, oklch(0.52 0.16 135) 0%, oklch(0.38 0.08 240) 100%);
+    --gradient-hero:
+      radial-gradient(1200px 600px at 80% -10%, oklch(0.86 0.22 130 / 0.18), transparent 60%),
+      radial-gradient(900px 500px at -10% 110%, oklch(0.75 0.18 60 / 0.14), transparent 60%);
+    --shadow-elegant:
+      0 1px 0 oklch(0.98 0.005 240 / 0.6) inset, 0 10px 40px -12px oklch(0.13 0.02 250 / 0.18);
+    --shadow-soft:
+      0 1px 2px oklch(0.13 0.02 250 / 0.06), 0 8px 24px -12px oklch(0.13 0.02 250 / 0.12);
   }
 }
 
@@ -251,18 +252,41 @@
   }
 
   .ring-glow {
-    box-shadow: 0 0 0 1px var(--primary), 0 0 30px -4px var(--primary);
+    box-shadow:
+      0 0 0 1px var(--primary),
+      0 0 30px -4px var(--primary);
+  }
+
+  .tap-animate {
+    transition:
+      transform 0.18s ease,
+      opacity 0.18s ease;
+  }
+
+  .tap-animate:active {
+    transform: scale(0.97);
+    opacity: 0.92;
   }
 }
 
 @keyframes float {
-  0%, 100% { transform: translateY(0); }
-  50% { transform: translateY(-12px); }
+  0%,
+  100% {
+    transform: translateY(0);
+  }
+  50% {
+    transform: translateY(-12px);
+  }
 }
 
 @keyframes pulse-glow {
-  0%, 100% { opacity: 0.6; }
-  50% { opacity: 1; }
+  0%,
+  100% {
+    opacity: 0.6;
+  }
+  50% {
+    opacity: 1;
+  }
 }
 
 .animate-float {
@@ -271,4 +295,36 @@
 
 .animate-pulse-glow {
   animation: pulse-glow 3s ease-in-out infinite;
+}
+
+/* Light mode polish for landing visuals */
+:root .landing-surface {
+  background: linear-gradient(
+    180deg,
+    oklch(1 0 0) 0%,
+    oklch(0.985 0.004 90) 50%,
+    oklch(0.975 0.006 90) 100%
+  );
+}
+
+:root .landing-grid {
+  background-image:
+    linear-gradient(to right, oklch(0.3 0.01 260 / 0.08) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(0.3 0.01 260 / 0.08) 1px, transparent 1px);
+  background-size: 52px 52px;
+}
+
+.dark .landing-surface {
+  background: transparent;
+}
+
+.dark .landing-grid {
+  background-image:
+    linear-gradient(to right, oklch(1 0 0 / 0.04) 1px, transparent 1px),
+    linear-gradient(to bottom, oklch(1 0 0 / 0.04) 1px, transparent 1px);
+  background-size: 56px 56px;
+}
+
+.dark {
+  --gradient-primary: linear-gradient(135deg, oklch(0.9 0.2 135) 0%, oklch(0.78 0.13 220) 100%);
 }

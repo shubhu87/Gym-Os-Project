@@ -9,11 +9,16 @@
 // Additionally, you should also exclude this file from your linter and/or formatter to prevent it from being checked or modified.
 
 import { Route as rootRouteImport } from './routes/__root'
+import { Route as SuperadminRouteImport } from './routes/superadmin'
+import { Route as Smg07RouteImport } from './routes/smg07'
 import { Route as PortalRouteImport } from './routes/portal'
+import { Route as ContactRouteImport } from './routes/contact'
 import { Route as AdminRouteImport } from './routes/admin'
 import { Route as IndexRouteImport } from './routes/index'
+import { Route as SuperadminIndexRouteImport } from './routes/superadmin.index'
 import { Route as PortalIndexRouteImport } from './routes/portal.index'
 import { Route as AdminIndexRouteImport } from './routes/admin.index'
+import { Route as PortalSettingsRouteImport } from './routes/portal.settings'
 import { Route as PortalPaymentsRouteImport } from './routes/portal.payments'
 import { Route as PortalNotificationsRouteImport } from './routes/portal.notifications'
 import { Route as PortalClassesRouteImport } from './routes/portal.classes'
@@ -23,6 +28,7 @@ import { Route as LoginMemberRouteImport } from './routes/login.member'
 import { Route as LoginAdminRouteImport } from './routes/login.admin'
 import { Route as AdminStaffRouteImport } from './routes/admin.staff'
 import { Route as AdminSlotsRouteImport } from './routes/admin.slots'
+import { Route as AdminSettingsRouteImport } from './routes/admin.settings'
 import { Route as AdminSalaryRouteImport } from './routes/admin.salary'
 import { Route as AdminReportsRouteImport } from './routes/admin.reports'
 import { Route as AdminPaymentsRouteImport } from './routes/admin.payments'
@@ -34,9 +40,24 @@ import { Route as AdminCheckInRouteImport } from './routes/admin.check-in'
 import { Route as AdminBillingRouteImport } from './routes/admin.billing'
 import { Route as AdminAssignmentsRouteImport } from './routes/admin.assignments'
 
+const SuperadminRoute = SuperadminRouteImport.update({
+  id: '/superadmin',
+  path: '/superadmin',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const Smg07Route = Smg07RouteImport.update({
+  id: '/smg07',
+  path: '/smg07',
+  getParentRoute: () => rootRouteImport,
+} as any)
 const PortalRoute = PortalRouteImport.update({
   id: '/portal',
   path: '/portal',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const ContactRoute = ContactRouteImport.update({
+  id: '/contact',
+  path: '/contact',
   getParentRoute: () => rootRouteImport,
 } as any)
 const AdminRoute = AdminRouteImport.update({
@@ -49,6 +70,11 @@ const IndexRoute = IndexRouteImport.update({
   path: '/',
   getParentRoute: () => rootRouteImport,
 } as any)
+const SuperadminIndexRoute = SuperadminIndexRouteImport.update({
+  id: '/',
+  path: '/',
+  getParentRoute: () => SuperadminRoute,
+} as any)
 const PortalIndexRoute = PortalIndexRouteImport.update({
   id: '/',
   path: '/',
@@ -58,6 +84,11 @@ const AdminIndexRoute = AdminIndexRouteImport.update({
   id: '/',
   path: '/',
   getParentRoute: () => AdminRoute,
+} as any)
+const PortalSettingsRoute = PortalSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
+  getParentRoute: () => PortalRoute,
 } as any)
 const PortalPaymentsRoute = PortalPaymentsRouteImport.update({
   id: '/payments',
@@ -102,6 +133,11 @@ const AdminStaffRoute = AdminStaffRouteImport.update({
 const AdminSlotsRoute = AdminSlotsRouteImport.update({
   id: '/slots',
   path: '/slots',
+  getParentRoute: () => AdminRoute,
+} as any)
+const AdminSettingsRoute = AdminSettingsRouteImport.update({
+  id: '/settings',
+  path: '/settings',
   getParentRoute: () => AdminRoute,
 } as any)
 const AdminSalaryRoute = AdminSalaryRouteImport.update({
@@ -158,7 +194,10 @@ const AdminAssignmentsRoute = AdminAssignmentsRouteImport.update({
 export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/contact': typeof ContactRoute
   '/portal': typeof PortalRouteWithChildren
+  '/smg07': typeof Smg07Route
+  '/superadmin': typeof SuperadminRouteWithChildren
   '/admin/assignments': typeof AdminAssignmentsRoute
   '/admin/billing': typeof AdminBillingRoute
   '/admin/check-in': typeof AdminCheckInRoute
@@ -169,6 +208,7 @@ export interface FileRoutesByFullPath {
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/salary': typeof AdminSalaryRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/slots': typeof AdminSlotsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/login/admin': typeof LoginAdminRoute
@@ -178,11 +218,15 @@ export interface FileRoutesByFullPath {
   '/portal/classes': typeof PortalClassesRoute
   '/portal/notifications': typeof PortalNotificationsRoute
   '/portal/payments': typeof PortalPaymentsRoute
+  '/portal/settings': typeof PortalSettingsRoute
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
+  '/superadmin/': typeof SuperadminIndexRoute
 }
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
+  '/contact': typeof ContactRoute
+  '/smg07': typeof Smg07Route
   '/admin/assignments': typeof AdminAssignmentsRoute
   '/admin/billing': typeof AdminBillingRoute
   '/admin/check-in': typeof AdminCheckInRoute
@@ -193,6 +237,7 @@ export interface FileRoutesByTo {
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/salary': typeof AdminSalaryRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/slots': typeof AdminSlotsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/login/admin': typeof LoginAdminRoute
@@ -202,14 +247,19 @@ export interface FileRoutesByTo {
   '/portal/classes': typeof PortalClassesRoute
   '/portal/notifications': typeof PortalNotificationsRoute
   '/portal/payments': typeof PortalPaymentsRoute
+  '/portal/settings': typeof PortalSettingsRoute
   '/admin': typeof AdminIndexRoute
   '/portal': typeof PortalIndexRoute
+  '/superadmin': typeof SuperadminIndexRoute
 }
 export interface FileRoutesById {
   __root__: typeof rootRouteImport
   '/': typeof IndexRoute
   '/admin': typeof AdminRouteWithChildren
+  '/contact': typeof ContactRoute
   '/portal': typeof PortalRouteWithChildren
+  '/smg07': typeof Smg07Route
+  '/superadmin': typeof SuperadminRouteWithChildren
   '/admin/assignments': typeof AdminAssignmentsRoute
   '/admin/billing': typeof AdminBillingRoute
   '/admin/check-in': typeof AdminCheckInRoute
@@ -220,6 +270,7 @@ export interface FileRoutesById {
   '/admin/payments': typeof AdminPaymentsRoute
   '/admin/reports': typeof AdminReportsRoute
   '/admin/salary': typeof AdminSalaryRoute
+  '/admin/settings': typeof AdminSettingsRoute
   '/admin/slots': typeof AdminSlotsRoute
   '/admin/staff': typeof AdminStaffRoute
   '/login/admin': typeof LoginAdminRoute
@@ -229,15 +280,20 @@ export interface FileRoutesById {
   '/portal/classes': typeof PortalClassesRoute
   '/portal/notifications': typeof PortalNotificationsRoute
   '/portal/payments': typeof PortalPaymentsRoute
+  '/portal/settings': typeof PortalSettingsRoute
   '/admin/': typeof AdminIndexRoute
   '/portal/': typeof PortalIndexRoute
+  '/superadmin/': typeof SuperadminIndexRoute
 }
 export interface FileRouteTypes {
   fileRoutesByFullPath: FileRoutesByFullPath
   fullPaths:
     | '/'
     | '/admin'
+    | '/contact'
     | '/portal'
+    | '/smg07'
+    | '/superadmin'
     | '/admin/assignments'
     | '/admin/billing'
     | '/admin/check-in'
@@ -248,6 +304,7 @@ export interface FileRouteTypes {
     | '/admin/payments'
     | '/admin/reports'
     | '/admin/salary'
+    | '/admin/settings'
     | '/admin/slots'
     | '/admin/staff'
     | '/login/admin'
@@ -257,11 +314,15 @@ export interface FileRouteTypes {
     | '/portal/classes'
     | '/portal/notifications'
     | '/portal/payments'
+    | '/portal/settings'
     | '/admin/'
     | '/portal/'
+    | '/superadmin/'
   fileRoutesByTo: FileRoutesByTo
   to:
     | '/'
+    | '/contact'
+    | '/smg07'
     | '/admin/assignments'
     | '/admin/billing'
     | '/admin/check-in'
@@ -272,6 +333,7 @@ export interface FileRouteTypes {
     | '/admin/payments'
     | '/admin/reports'
     | '/admin/salary'
+    | '/admin/settings'
     | '/admin/slots'
     | '/admin/staff'
     | '/login/admin'
@@ -281,13 +343,18 @@ export interface FileRouteTypes {
     | '/portal/classes'
     | '/portal/notifications'
     | '/portal/payments'
+    | '/portal/settings'
     | '/admin'
     | '/portal'
+    | '/superadmin'
   id:
     | '__root__'
     | '/'
     | '/admin'
+    | '/contact'
     | '/portal'
+    | '/smg07'
+    | '/superadmin'
     | '/admin/assignments'
     | '/admin/billing'
     | '/admin/check-in'
@@ -298,6 +365,7 @@ export interface FileRouteTypes {
     | '/admin/payments'
     | '/admin/reports'
     | '/admin/salary'
+    | '/admin/settings'
     | '/admin/slots'
     | '/admin/staff'
     | '/login/admin'
@@ -307,25 +375,51 @@ export interface FileRouteTypes {
     | '/portal/classes'
     | '/portal/notifications'
     | '/portal/payments'
+    | '/portal/settings'
     | '/admin/'
     | '/portal/'
+    | '/superadmin/'
   fileRoutesById: FileRoutesById
 }
 export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   AdminRoute: typeof AdminRouteWithChildren
+  ContactRoute: typeof ContactRoute
   PortalRoute: typeof PortalRouteWithChildren
+  Smg07Route: typeof Smg07Route
+  SuperadminRoute: typeof SuperadminRouteWithChildren
   LoginAdminRoute: typeof LoginAdminRoute
   LoginMemberRoute: typeof LoginMemberRoute
 }
 
 declare module '@tanstack/react-router' {
   interface FileRoutesByPath {
+    '/superadmin': {
+      id: '/superadmin'
+      path: '/superadmin'
+      fullPath: '/superadmin'
+      preLoaderRoute: typeof SuperadminRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/smg07': {
+      id: '/smg07'
+      path: '/smg07'
+      fullPath: '/smg07'
+      preLoaderRoute: typeof Smg07RouteImport
+      parentRoute: typeof rootRouteImport
+    }
     '/portal': {
       id: '/portal'
       path: '/portal'
       fullPath: '/portal'
       preLoaderRoute: typeof PortalRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/contact': {
+      id: '/contact'
+      path: '/contact'
+      fullPath: '/contact'
+      preLoaderRoute: typeof ContactRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/admin': {
@@ -342,6 +436,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof IndexRouteImport
       parentRoute: typeof rootRouteImport
     }
+    '/superadmin/': {
+      id: '/superadmin/'
+      path: '/'
+      fullPath: '/superadmin/'
+      preLoaderRoute: typeof SuperadminIndexRouteImport
+      parentRoute: typeof SuperadminRoute
+    }
     '/portal/': {
       id: '/portal/'
       path: '/'
@@ -355,6 +456,13 @@ declare module '@tanstack/react-router' {
       fullPath: '/admin/'
       preLoaderRoute: typeof AdminIndexRouteImport
       parentRoute: typeof AdminRoute
+    }
+    '/portal/settings': {
+      id: '/portal/settings'
+      path: '/settings'
+      fullPath: '/portal/settings'
+      preLoaderRoute: typeof PortalSettingsRouteImport
+      parentRoute: typeof PortalRoute
     }
     '/portal/payments': {
       id: '/portal/payments'
@@ -417,6 +525,13 @@ declare module '@tanstack/react-router' {
       path: '/slots'
       fullPath: '/admin/slots'
       preLoaderRoute: typeof AdminSlotsRouteImport
+      parentRoute: typeof AdminRoute
+    }
+    '/admin/settings': {
+      id: '/admin/settings'
+      path: '/settings'
+      fullPath: '/admin/settings'
+      preLoaderRoute: typeof AdminSettingsRouteImport
       parentRoute: typeof AdminRoute
     }
     '/admin/salary': {
@@ -503,6 +618,7 @@ interface AdminRouteChildren {
   AdminPaymentsRoute: typeof AdminPaymentsRoute
   AdminReportsRoute: typeof AdminReportsRoute
   AdminSalaryRoute: typeof AdminSalaryRoute
+  AdminSettingsRoute: typeof AdminSettingsRoute
   AdminSlotsRoute: typeof AdminSlotsRoute
   AdminStaffRoute: typeof AdminStaffRoute
   AdminIndexRoute: typeof AdminIndexRoute
@@ -519,6 +635,7 @@ const AdminRouteChildren: AdminRouteChildren = {
   AdminPaymentsRoute: AdminPaymentsRoute,
   AdminReportsRoute: AdminReportsRoute,
   AdminSalaryRoute: AdminSalaryRoute,
+  AdminSettingsRoute: AdminSettingsRoute,
   AdminSlotsRoute: AdminSlotsRoute,
   AdminStaffRoute: AdminStaffRoute,
   AdminIndexRoute: AdminIndexRoute,
@@ -532,6 +649,7 @@ interface PortalRouteChildren {
   PortalClassesRoute: typeof PortalClassesRoute
   PortalNotificationsRoute: typeof PortalNotificationsRoute
   PortalPaymentsRoute: typeof PortalPaymentsRoute
+  PortalSettingsRoute: typeof PortalSettingsRoute
   PortalIndexRoute: typeof PortalIndexRoute
 }
 
@@ -541,16 +659,32 @@ const PortalRouteChildren: PortalRouteChildren = {
   PortalClassesRoute: PortalClassesRoute,
   PortalNotificationsRoute: PortalNotificationsRoute,
   PortalPaymentsRoute: PortalPaymentsRoute,
+  PortalSettingsRoute: PortalSettingsRoute,
   PortalIndexRoute: PortalIndexRoute,
 }
 
 const PortalRouteWithChildren =
   PortalRoute._addFileChildren(PortalRouteChildren)
 
+interface SuperadminRouteChildren {
+  SuperadminIndexRoute: typeof SuperadminIndexRoute
+}
+
+const SuperadminRouteChildren: SuperadminRouteChildren = {
+  SuperadminIndexRoute: SuperadminIndexRoute,
+}
+
+const SuperadminRouteWithChildren = SuperadminRoute._addFileChildren(
+  SuperadminRouteChildren,
+)
+
 const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   AdminRoute: AdminRouteWithChildren,
+  ContactRoute: ContactRoute,
   PortalRoute: PortalRouteWithChildren,
+  Smg07Route: Smg07Route,
+  SuperadminRoute: SuperadminRouteWithChildren,
   LoginAdminRoute: LoginAdminRoute,
   LoginMemberRoute: LoginMemberRoute,
 }

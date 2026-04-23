@@ -19,10 +19,15 @@ export function StatCard({
     <div
       className={cn(
         "rounded-xl border border-border bg-card p-5 flex flex-col gap-3 transition-all hover:shadow-sm",
-        accent && "bg-primary text-primary-foreground border-transparent"
+        accent && "bg-primary text-primary-foreground border-transparent",
       )}
     >
-      <div className={cn("text-[11px] uppercase tracking-[0.18em]", accent ? "text-primary-foreground/70" : "text-muted-foreground")}>
+      <div
+        className={cn(
+          "text-[11px] uppercase tracking-[0.18em]",
+          accent ? "text-primary-foreground/70" : "text-muted-foreground",
+        )}
+      >
         {label}
       </div>
       <div className="font-display text-3xl md:text-[34px] leading-none">{value}</div>
@@ -34,15 +39,23 @@ export function StatCard({
               accent
                 ? "bg-primary-foreground/15 text-primary-foreground"
                 : positive
-                ? "bg-success/10 text-success"
-                : "bg-destructive/10 text-destructive"
+                  ? "bg-success/10 text-success"
+                  : "bg-destructive/10 text-destructive",
             )}
           >
-            {positive ? <ArrowUpRight className="h-3 w-3" /> : <ArrowDownRight className="h-3 w-3" />}
+            {positive ? (
+              <ArrowUpRight className="h-3 w-3" />
+            ) : (
+              <ArrowDownRight className="h-3 w-3" />
+            )}
             {Math.abs(delta)}%
           </span>
         )}
-        {hint && <span className={cn(accent ? "text-primary-foreground/70" : "text-muted-foreground")}>{hint}</span>}
+        {hint && (
+          <span className={cn(accent ? "text-primary-foreground/70" : "text-muted-foreground")}>
+            {hint}
+          </span>
+        )}
       </div>
     </div>
   );

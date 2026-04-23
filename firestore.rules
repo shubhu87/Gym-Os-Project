@@ -1,0 +1,102 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "admin";
+    }
+
+    function isSuperadmin() {
+      return isSignedIn() && get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == "superadmin";
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin() || isSuperadmin();
+      allow create: if isOwner(uid) || isAdmin() || isSuperadmin();
+      allow update: if isOwner(uid) || isAdmin() || isSuperadmin();
+      allow delete: if isAdmin() || isSuperadmin();
+    }
+
+    match /members/{memberId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /plans/{planId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /subscriptions/{uid} {
+      allow read: if isOwner(uid) || isAdmin();
+      allow write: if isOwner(uid) || isAdmin() || isSuperadmin();
+    }
+
+    match /invoices/{invoiceId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /notifications/{notificationId} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /trainers/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /classes/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /slots/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /checkins/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /inventory/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /payments/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /assignments/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin();
+    }
+
+    match /salaryRecords/{id} {
+      allow read: if isAdmin() || isSuperadmin();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /appSettings/{id} {
+      allow read: if isSignedIn();
+      allow write: if isAdmin() || isSuperadmin();
+    }
+
+    match /pendingAdmins/{id} {
+      allow read: if isAdmin() || isSuperadmin();
+      allow write: if isSuperadmin();
+    }
+  }
+}

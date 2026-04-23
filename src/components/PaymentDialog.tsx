@@ -16,7 +16,12 @@ import { toast } from "sonner";
 
 type Method = "card" | "upi" | "qr" | "link";
 
-const methods: { id: Method; label: string; icon: React.ComponentType<{ className?: string }>; hint: string }[] = [
+const methods: {
+  id: Method;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  hint: string;
+}[] = [
   { id: "card", label: "Card", icon: CreditCard, hint: "Visa · Mastercard · Amex" },
   { id: "upi", label: "UPI", icon: Smartphone, hint: "Pay via UPI ID" },
   { id: "qr", label: "QR", icon: QrCode, hint: "Scan with any wallet" },
@@ -74,7 +79,14 @@ export function PaymentDialog({
                     : "border-border bg-card hover:border-foreground/30",
                 )}
               >
-                <div className={cn("h-9 w-9 rounded-md grid place-items-center shrink-0", active ? "bg-primary text-primary-foreground" : "bg-secondary text-secondary-foreground")}>
+                <div
+                  className={cn(
+                    "h-9 w-9 rounded-md grid place-items-center shrink-0",
+                    active
+                      ? "bg-primary text-primary-foreground"
+                      : "bg-secondary text-secondary-foreground",
+                  )}
+                >
                   <Icon className="h-4 w-4" />
                 </div>
                 <div className="min-w-0">
@@ -91,16 +103,22 @@ export function PaymentDialog({
           {method === "card" && (
             <>
               <div className="space-y-1.5">
-                <Label htmlFor="card-num" className="text-xs">Card number</Label>
+                <Label htmlFor="card-num" className="text-xs">
+                  Card number
+                </Label>
                 <Input id="card-num" placeholder="4242 4242 4242 4242" className="font-mono" />
               </div>
               <div className="grid grid-cols-2 gap-3">
                 <div className="space-y-1.5">
-                  <Label htmlFor="exp" className="text-xs">Expiry</Label>
+                  <Label htmlFor="exp" className="text-xs">
+                    Expiry
+                  </Label>
                   <Input id="exp" placeholder="MM / YY" className="font-mono" />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="cvc" className="text-xs">CVC</Label>
+                  <Label htmlFor="cvc" className="text-xs">
+                    CVC
+                  </Label>
                   <Input id="cvc" placeholder="123" className="font-mono" />
                 </div>
               </div>
@@ -108,7 +126,9 @@ export function PaymentDialog({
           )}
           {method === "upi" && (
             <div className="space-y-1.5">
-              <Label htmlFor="upi-id" className="text-xs">UPI ID</Label>
+              <Label htmlFor="upi-id" className="text-xs">
+                UPI ID
+              </Label>
               <Input id="upi-id" placeholder="name@bank" />
             </div>
           )}
@@ -118,8 +138,7 @@ export function PaymentDialog({
                 <div
                   className="h-32 w-32"
                   style={{
-                    backgroundImage:
-                      "repeating-conic-gradient(#000 0% 25%, #fff 0% 50%)",
+                    backgroundImage: "repeating-conic-gradient(#000 0% 25%, #fff 0% 50%)",
                     backgroundSize: "16px 16px",
                   }}
                 />
@@ -129,14 +148,18 @@ export function PaymentDialog({
           )}
           {method === "link" && (
             <div className="space-y-1.5">
-              <Label htmlFor="email" className="text-xs">Send link to email</Label>
+              <Label htmlFor="email" className="text-xs">
+                Send link to email
+              </Label>
               <Input id="email" type="email" placeholder="member@email.com" />
             </div>
           )}
         </div>
 
         <DialogFooter>
-          <Button variant="ghost" onClick={() => onOpenChange(false)}>Cancel</Button>
+          <Button variant="ghost" onClick={() => onOpenChange(false)}>
+            Cancel
+          </Button>
           <Button onClick={handlePay} disabled={submitting}>
             {submitting ? "Processing…" : `Pay $${amount.toLocaleString()}`}
           </Button>
