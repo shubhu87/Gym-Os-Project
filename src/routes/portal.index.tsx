@@ -7,9 +7,10 @@ import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
 import { StatCard } from "@/components/StatCard";
 import { useCollectionData } from "@/lib/firebase/useCollectionData";
-import { checkinsRepo, invoicesRepo, membersRepo, trainersRepo } from "@/lib/firebase/repos";
+import { checkinsRepo, invoicesRepo, membersRepo, paymentsRepo, trainersRepo } from "@/lib/firebase/repos";
 import { getAssignedTrainers, getMemberDashboardStats } from "@/lib/analytics";
 import { formatINR, formatISTDate } from "@/lib/india";
+import { getMemberInvoices, getPaidAmountForMember } from "@/lib/billing";
 
 export const Route = createFileRoute("/portal/")({
   component: PortalHome,
@@ -23,9 +24,14 @@ function PortalHome() {
   const { rows: members } = useCollectionData(membersRepo);
   const { rows: checkins } = useCollectionData(checkinsRepo);
   const { rows: invoices } = useCollectionData(invoicesRepo);
+  const { rows: payments } = useCollectionData(paymentsRepo);
   const currentMember = React.useMemo(
-    () => members.find((item) => item.email.toLowerCase() === (user?.email ?? "").toLowerCase()),
-    [members, user?.email],
+    () =>
+      members.find(
+        (item) =>
+          item.userId === user?.id || item.email.toLowerCase() === (user?.email ?? "").toLowerCase(),
+      ),
+    [members, user?.email, user?.id],
   );
   const membershipLabel = currentMember?.planName ?? "Membership";
   const assignedTrainers = React.useMemo(
@@ -37,23 +43,35 @@ function PortalHome() {
     [checkins, invoices, members, user?.email],
   );
   const dueInvoice = React.useMemo(
-    () =>
-      [...invoices]
-        .filter((item) => item.memberId === currentMember?.id || item.member === currentMember?.name)
-        .sort((a, b) => a.due.localeCompare(b.due))
-        .find((item) => item.status !== "Paid"),
-    [currentMember?.id, currentMember?.name, invoices],
+    () => {
+      const memberInvoices = getMemberInvoices(invoices, {
+        memberId: currentMember?.id,
+        userId: currentMember?.userId ?? user?.id,
+        memberName: currentMember?.name,
+      });
+      return [...memberInvoices].sort((a, b) => a.due.localeCompare(b.due)).find((item) => item.status !== "Paid");
+    },
+    [currentMember?.id, currentMember?.name, currentMember?.userId, invoices, user?.id],
   );
   const lastPaidInvoice = React.useMemo(
-    () =>
-      [...invoices]
-        .filter(
-          (item) =>
-            (item.memberId === currentMember?.id || item.member === currentMember?.name) &&
-            item.status === "Paid",
-        )
-        .sort((a, b) => b.issued.localeCompare(a.issued))[0],
-    [currentMember?.id, currentMember?.name, invoices],
+    () => {
+      const latestPayment = getPaidAmountForMember(payments, {
+        memberId: currentMember?.id,
+        userId: currentMember?.userId ?? user?.id,
+        memberName: currentMember?.name,
+      });
+      if (!latestPayment?.invoiceId) {
+        return getMemberInvoices(invoices, {
+          memberId: currentMember?.id,
+          userId: currentMember?.userId ?? user?.id,
+          memberName: currentMember?.name,
+        })
+          .filter((item) => item.status === "Paid")
+          .sort((a, b) => b.issued.localeCompare(a.issued))[0];
+      }
+      return invoices.find((item) => item.id === latestPayment.invoiceId);
+    },
+    [currentMember?.id, currentMember?.name, currentMember?.userId, invoices, payments, user?.id],
   );
   const monthlyAmount = currentMember?.billingAmount ?? dueInvoice?.amount ?? 0;
   const joinedAt = currentMember?.joinedAt ? new Date(currentMember.joinedAt) : new Date();

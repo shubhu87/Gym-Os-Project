@@ -10,6 +10,7 @@ import {
   SelectValue,
 } from "@/components/ui/select";
 import { useInvoices, type InvoiceStatus } from "@/lib/invoicesStore";
+import { getRevenueMtd } from "@/lib/billing";
 import { CheckCircle2, Send, Undo2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
@@ -26,21 +27,22 @@ const tone: Record<string, string> = {
 };
 
 function PaymentsPage() {
-  const { invoices, setStatus } = useInvoices();
+  const { invoices, payments, setStatus, recordPayment } = useInvoices();
   const [filter, setFilter] = React.useState<"open" | "all" | "paid">("open");
 
   const open = invoices.filter((invoice) => invoice.status !== "Paid");
   const paid = invoices.filter((invoice) => invoice.status === "Paid");
   const total = open.reduce((sum, invoice) => sum + invoice.amount, 0);
+  const paidThisCycle = getRevenueMtd(payments);
   const list = filter === "all" ? invoices : filter === "paid" ? paid : open;
 
-  function markPaid(id: string, member: string) {
-    setStatus(id, "Paid");
+  async function markPaid(id: string, member: string) {
+    await recordPayment({ invoiceId: id, mode: "upi" });
     toast.success(`${id} marked as paid`, { description: member });
   }
 
-  function markUnpaid(id: string, status: InvoiceStatus) {
-    setStatus(id, status);
+  async function markUnpaid(id: string, status: InvoiceStatus) {
+    await setStatus(id, status);
     toast.success(`Status updated to ${status}`);
   }
 
@@ -65,7 +67,7 @@ function PaymentsPage() {
             </div>
             <div>
               <div className="text-xs text-muted-foreground">Paid this cycle</div>
-              <div className="font-display text-3xl mt-1">{paid.length}</div>
+              <div className="font-display text-3xl mt-1">{formatINR(paidThisCycle)}</div>
             </div>
           </div>
         </section>
@@ -105,7 +107,7 @@ function PaymentsPage() {
                   </span>
                   <span className="font-display text-lg w-24 text-right">{formatINR(invoice.amount)}</span>
 
-                  <Select value={invoice.status} onValueChange={(v) => setStatus(invoice.id, v as InvoiceStatus)}>
+                  <Select value={invoice.status} onValueChange={(v) => void setStatus(invoice.id, v as InvoiceStatus)}>
                     <SelectTrigger className="h-8 w-28 text-xs">
                       <SelectValue />
                     </SelectTrigger>
@@ -121,12 +123,12 @@ function PaymentsPage() {
                       <Button size="sm" variant="outline" className="gap-1.5" onClick={() => sendReminder(invoice.id, invoice.member)}>
                         <Send className="h-3.5 w-3.5" /> Remind
                       </Button>
-                      <Button size="sm" className="gap-1.5" onClick={() => markPaid(invoice.id, invoice.member)}>
+                      <Button size="sm" className="gap-1.5" onClick={() => void markPaid(invoice.id, invoice.member)}>
                         <CheckCircle2 className="h-3.5 w-3.5" /> Mark paid
                       </Button>
                     </>
                   ) : (
-                    <Button size="sm" variant="outline" className="gap-1.5" onClick={() => markUnpaid(invoice.id, "Pending")}>
+                    <Button size="sm" variant="outline" className="gap-1.5" onClick={() => void markUnpaid(invoice.id, "Pending")}>
                       <Undo2 className="h-3.5 w-3.5" /> Mark unpaid
                     </Button>
                   )}

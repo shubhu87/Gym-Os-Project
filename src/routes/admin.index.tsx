@@ -16,8 +16,9 @@ import {
 } from "recharts";
 import { useAuth } from "@/lib/auth";
 import { useCollectionData } from "@/lib/firebase/useCollectionData";
-import { checkinsRepo, classesRepo, invoicesRepo, membersRepo } from "@/lib/firebase/repos";
-import { getCheckInsByHour, getClassFillRate, getRecentCheckIns, getRevenueSeries } from "@/lib/analytics";
+import { checkinsRepo, classesRepo, invoicesRepo, membersRepo, paymentsRepo } from "@/lib/firebase/repos";
+import { getCheckInsByHour, getClassFillRate, getPaymentRevenueSeries, getRecentCheckIns } from "@/lib/analytics";
+import { getRevenueMtd } from "@/lib/billing";
 import { formatINR } from "@/lib/india";
 
 export const Route = createFileRoute("/admin/")({
@@ -30,20 +31,15 @@ function Dashboard() {
   const { rows: members } = useCollectionData(membersRepo);
   const { rows: checkins } = useCollectionData(checkinsRepo);
   const { rows: invoices } = useCollectionData(invoicesRepo);
+  const { rows: payments } = useCollectionData(paymentsRepo);
   const { rows: classes } = useCollectionData(classesRepo);
-  const revenue30d = getRevenueSeries(invoices);
+  const revenue30d = getPaymentRevenueSeries(payments);
   const checkInsByHour = getCheckInsByHour(checkins);
   const checkInsToday = getRecentCheckIns(checkins, members);
   const activeMembers = members.filter((member) => member.status === "active").length;
   const visitsToday = checkins.filter((row) => row.checkedInAt.startsWith(new Date().toISOString().slice(0, 10))).length;
   const classFillRate = getClassFillRate(classes);
-  const revenueMtd = invoices
-    .filter(
-      (invoice) =>
-        invoice.status === "Paid" &&
-        invoice.issued.slice(0, 7) === new Date().toISOString().slice(0, 7),
-    )
-    .reduce((sum, invoice) => sum + invoice.amount, 0);
+  const revenueMtd = getRevenueMtd(payments);
 
   return (
     <>

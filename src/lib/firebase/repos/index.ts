@@ -1,7 +1,7 @@
 import { collections } from "@/lib/firebase/collections";
 import { collectionRepo } from "./collectionRepo";
 import type { Notification, Slot } from "@/lib/entities";
-import type { Invoice } from "@/lib/invoicesStore";
+import type { Invoice, PaymentRecordLite, RevenueEntryLite } from "@/lib/invoicesStore";
 import type {
   CheckInRecord,
   ClassRecord,
@@ -21,4 +21,6 @@ export const checkinsRepo = collectionRepo<CheckInRecord>(collections.checkins);
 export const inventoryRepo = collectionRepo<InventoryRecord>(collections.inventory);
 export const plansRepo = collectionRepo<MembershipPlan>(collections.plans);
 export const invoicesRepo = collectionRepo<Invoice>(collections.invoices);
+export const paymentsRepo = collectionRepo<PaymentRecordLite>(collections.payments);
+export const revenueRepo = collectionRepo<RevenueEntryLite>(collections.revenue);
 export const notificationsRepo = collectionRepo<Notification>(collections.notifications);

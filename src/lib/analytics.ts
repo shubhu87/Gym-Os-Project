@@ -1,5 +1,5 @@
 import type { ClassRecord, CheckInRecord, GymMember, TrainerProfile } from "@/lib/models/firestore";
-import type { Invoice } from "@/lib/invoicesStore";
+import type { Invoice, PaymentRecordLite } from "@/lib/invoicesStore";
 
 const MONTHS = ["Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec"];
 
@@ -44,6 +44,31 @@ export function getRevenueSeries(invoices: Invoice[], days = 16) {
     if (invoice.status === "Paid") {
       bucket.v += invoice.amount;
     }
+  });
+
+  return buckets.map(({ d, v }) => ({ d, v }));
+}
+
+export function getPaymentRevenueSeries(payments: PaymentRecordLite[], days = 16) {
+  const now = new Date();
+  const start = startOfDay(new Date(now.getFullYear(), now.getMonth(), now.getDate() - (days - 1)));
+  const buckets = Array.from({ length: days }, (_, index) => {
+    const date = new Date(start);
+    date.setDate(start.getDate() + index);
+    return {
+      key: date.toISOString().slice(0, 10),
+      d: labelForDate(date),
+      v: 0,
+    };
+  });
+  const lookup = new Map(buckets.map((bucket) => [bucket.key, bucket]));
+
+  payments.forEach((payment) => {
+    if (payment.status !== "paid") return;
+    const paidAt = parseDate(payment.paidAt);
+    if (!paidAt) return;
+    const bucket = lookup.get(paidAt.toISOString().slice(0, 10));
+    if (bucket) bucket.v += payment.amount;
   });
 
   return buckets.map(({ d, v }) => ({ d, v }));

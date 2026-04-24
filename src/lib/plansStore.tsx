@@ -3,6 +3,7 @@ import { collection, doc, onSnapshot, setDoc, type DocumentData } from "firebase
 import { collections } from "@/lib/firebase/collections";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { plansRepo } from "@/lib/firebase/repos";
+import { filterSystemSeedDocs } from "@/lib/firebase/systemDocs";
 
 export type Plan = {
   id: string;
@@ -42,13 +43,16 @@ export function PlansProvider({ children }: { children: React.ReactNode }) {
       setPlans(next);
     });
     const unsubPlans = onSnapshot(collection(db, collections.plans), (snap) => {
-      const next = snap.docs.map((d) => d.data() as Plan);
+      const next = filterSystemSeedDocs(snap.docs.map((d) => d.data() as Plan));
       setPlans(next);
     });
-    const unsubAdmin = onSnapshot(doc(db, collections.appSettings, "admin-subscription"), (snap) => {
-      const data = snap.data() as { planId?: string } | undefined;
-      if (data?.planId) setAdminPlanId(data.planId);
-    });
+    const unsubAdmin = onSnapshot(
+      doc(db, collections.appSettings, "admin-subscription"),
+      (snap) => {
+        const data = snap.data() as { planId?: string } | undefined;
+        if (data?.planId) setAdminPlanId(data.planId);
+      },
+    );
     const unsubMembers = onSnapshot(collection(db, collections.subscriptions), (snap) => {
       const mapping: Record<string, string> = {};
       snap.docs.forEach((d) => {
@@ -86,14 +90,19 @@ export function PlansProvider({ children }: { children: React.ReactNode }) {
   const setMemberPlanId = React.useCallback((userId: string, planId: string) => {
     setMemberPlanByUserId((prev) => ({ ...prev, [userId]: planId }));
     const db = getFirebaseDb();
-    if (db) void setDoc(doc(db, collections.subscriptions, userId), { userId, planId }, { merge: true });
+    if (db)
+      void setDoc(doc(db, collections.subscriptions, userId), { userId, planId }, { merge: true });
   }, []);
 
   const setAdminPlanIdWithSync = React.useCallback((planId: string) => {
     setAdminPlanId(planId);
     const db = getFirebaseDb();
     if (db)
-      void setDoc(doc(db, collections.appSettings, "admin-subscription"), { planId }, { merge: true });
+      void setDoc(
+        doc(db, collections.appSettings, "admin-subscription"),
+        { planId },
+        { merge: true },
+      );
   }, []);
 
   const value = React.useMemo(
@@ -106,7 +115,15 @@ export function PlansProvider({ children }: { children: React.ReactNode }) {
       adminPlanId,
       setAdminPlanId: setAdminPlanIdWithSync,
     }),
-    [plans, updatePlan, getPlanById, getMemberPlanId, setMemberPlanId, adminPlanId, setAdminPlanIdWithSync],
+    [
+      plans,
+      updatePlan,
+      getPlanById,
+      getMemberPlanId,
+      setMemberPlanId,
+      adminPlanId,
+      setAdminPlanIdWithSync,
+    ],
   );
 
   return <PlansContext.Provider value={value}>{children}</PlansContext.Provider>;

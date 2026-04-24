@@ -22,6 +22,8 @@ import {
 import { Plus, Search, Trash2, Pencil, AlertTriangle } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
+import { adminGymResolutionErrorMessage, ensureOperationalGymId } from "@/lib/firebase/bootstrap";
 import { useCollectionData } from "@/lib/firebase/useCollectionData";
 import { inventoryRepo } from "@/lib/firebase/repos";
 import type { InventoryRecord } from "@/lib/models/firestore";
@@ -39,6 +41,7 @@ const catTone: Record<string, string> = {
 };
 
 function InventoryPage() {
+  const { user, repairCurrentUserProfile } = useAuth();
   const { rows: list, setRows: setList } = useCollectionData(inventoryRepo);
   const [query, setQuery] = React.useState("");
   const [open, setOpen] = React.useState(false);
@@ -53,15 +56,34 @@ function InventoryPage() {
   const lowStock = list.filter((i) => i.stock <= i.reorderAt);
   const totalValue = list.reduce((s, i) => s + i.stock * i.unitCost, 0);
 
-  function save(form: FormData) {
+  async function save(form: FormData) {
+    let gymId = user?.gymId?.trim();
     const name = String(form.get("name") || "").trim();
     const category = String(form.get("category") || "Equipment") as InventoryRecord["category"];
     const stock = Number(form.get("stock") || 0);
     const reorderAt = Number(form.get("reorderAt") || 0);
     const unitCost = Number(form.get("unitCost") || 0);
     const supplier = String(form.get("supplier") || "").trim();
+
     if (!name) {
       toast.error("Name required");
+      return;
+    }
+    if (!editing && !gymId) {
+      const repaired = await repairCurrentUserProfile("admin").catch(() => null);
+      gymId = repaired?.gymId?.trim();
+    }
+    if (!editing && !gymId) {
+      gymId =
+        (await ensureOperationalGymId({
+          uid: user?.id,
+          email: user?.email,
+          name: user?.name,
+          role: "admin",
+        }).catch(() => undefined)) || undefined;
+    }
+    if (!editing && !gymId) {
+      toast.error(adminGymResolutionErrorMessage);
       return;
     }
     if (editing) {
@@ -73,7 +95,7 @@ function InventoryPage() {
       const now = new Date().toISOString();
       const next: InventoryRecord = {
         id: `I-${String(100 + list.length).padStart(3, "0")}`,
-        gymId: "gym_demo_hq",
+        gymId: gymId!,
         name,
         category,
         stock,

@@ -4,6 +4,8 @@ import { Topbar } from "@/components/Topbar";
 import { Button } from "@/components/ui/button";
 import { Plus, Star, Trash2 } from "lucide-react";
 import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
+import { adminGymResolutionErrorMessage, ensureOperationalGymId } from "@/lib/firebase/bootstrap";
 import { useCollectionData } from "@/lib/firebase/useCollectionData";
 import { classesRepo, membersRepo, slotsRepo, trainersRepo } from "@/lib/firebase/repos";
 import {
@@ -51,6 +53,7 @@ function initialsOf(name: string) {
 }
 
 function ClassesPage() {
+  const { user, repairCurrentUserProfile } = useAuth();
   const { rows: trainers, setRows: setTrainers } = useCollectionData(trainersRepo);
   const { rows: classes, setRows: setClasses } = useCollectionData(classesRepo);
   const { rows: members, setRows: setMembers } = useCollectionData(membersRepo);
@@ -60,6 +63,7 @@ function ClassesPage() {
   const [confirmDel, setConfirmDel] = React.useState<TrainerProfile | null>(null);
 
   async function saveTrainer(form: FormData) {
+    let gymId = user?.gymId?.trim();
     const name = String(form.get("name") || "").trim();
     const specialty = String(form.get("specialty") || "").trim();
     const email = String(form.get("email") || "").trim();
@@ -70,11 +74,28 @@ function ClassesPage() {
       toast.error("Trainer name and email are required");
       return;
     }
+    if (!gymId) {
+      const repaired = await repairCurrentUserProfile("admin").catch(() => null);
+      gymId = repaired?.gymId?.trim();
+    }
+    if (!gymId) {
+      gymId =
+        (await ensureOperationalGymId({
+          uid: user?.id,
+          email: user?.email,
+          name: user?.name,
+          role: "admin",
+        }).catch(() => undefined)) || undefined;
+    }
+    if (!gymId) {
+      toast.error(adminGymResolutionErrorMessage);
+      return;
+    }
 
     const now = new Date().toISOString();
     const next: TrainerProfile = {
       id: `T-${String(trainers.length + 1).padStart(2, "0")}`,
-      gymId: "gym_demo_hq",
+      gymId,
       name,
       specialty: specialty || "General Fitness",
       load: 0,
@@ -97,6 +118,7 @@ function ClassesPage() {
   }
 
   async function saveClass(form: FormData) {
+    let gymId = user?.gymId?.trim();
     const name = String(form.get("name") || "").trim();
     const trainerId = String(form.get("trainerId") || "").trim();
     const slotId = String(form.get("slotId") || "").trim();
@@ -108,11 +130,28 @@ function ClassesPage() {
       toast.error("Fill in class name, trainer, time, and capacity");
       return;
     }
+    if (!gymId) {
+      const repaired = await repairCurrentUserProfile("admin").catch(() => null);
+      gymId = repaired?.gymId?.trim();
+    }
+    if (!gymId) {
+      gymId =
+        (await ensureOperationalGymId({
+          uid: user?.id,
+          email: user?.email,
+          name: user?.name,
+          role: "admin",
+        }).catch(() => undefined)) || undefined;
+    }
+    if (!gymId) {
+      toast.error(adminGymResolutionErrorMessage);
+      return;
+    }
 
     const now = new Date().toISOString();
     const next: ClassRecord = {
       id: `C-${String(classes.length + 1).padStart(2, "0")}`,
-      gymId: "gym_demo_hq",
+      gymId,
       name,
       trainerId,
       slotId: slotId === "_none" ? undefined : slotId,
@@ -171,7 +210,12 @@ function ClassesPage() {
         subtitle="Schedule, capacity, and trainer load"
         action={
           <div className="flex gap-2">
-            <Button size="sm" variant="outline" className="gap-1.5" onClick={() => setOpenTrainer(true)}>
+            <Button
+              size="sm"
+              variant="outline"
+              className="gap-1.5"
+              onClick={() => setOpenTrainer(true)}
+            >
               <Plus className="h-4 w-4" /> New trainer
             </Button>
             <Button size="sm" className="gap-1.5 ml-1" onClick={() => setOpenClass(true)}>
@@ -182,7 +226,9 @@ function ClassesPage() {
       />
       <div className="px-6 lg:px-10 py-8 grid gap-6 lg:grid-cols-3">
         <section className="lg:col-span-1 space-y-4">
-          <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">Trainers</div>
+          <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+            Trainers
+          </div>
           <div className="space-y-3">
             {trainers.map((trainer) => (
               <div
@@ -222,7 +268,9 @@ function ClassesPage() {
         </section>
 
         <section className="lg:col-span-2 space-y-4">
-          <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">This week's classes</div>
+          <div className="text-[11px] uppercase tracking-[0.18em] text-muted-foreground">
+            This week's classes
+          </div>
           <div className="grid sm:grid-cols-2 gap-3">
             {classes.map((classItem) => {
               const fill = Math.round((classItem.booked / classItem.capacity) * 100);
@@ -274,7 +322,9 @@ function ClassesPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-display text-xl">Add trainer</DialogTitle>
-            <DialogDescription>Create a trainer profile for classes, assignments, and payroll.</DialogDescription>
+            <DialogDescription>
+              Create a trainer profile for classes, assignments, and payroll.
+            </DialogDescription>
           </DialogHeader>
           <form
             className="space-y-3"
@@ -319,7 +369,9 @@ function ClassesPage() {
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
             <DialogTitle className="font-display text-xl">Add class</DialogTitle>
-            <DialogDescription>Schedule a class with trainer, timing, and capacity.</DialogDescription>
+            <DialogDescription>
+              Schedule a class with trainer, timing, and capacity.
+            </DialogDescription>
           </DialogHeader>
           <form
             className="space-y-3"
@@ -392,7 +444,8 @@ function ClassesPage() {
           <AlertDialogHeader>
             <AlertDialogTitle>Remove {confirmDel?.name}?</AlertDialogTitle>
             <AlertDialogDescription>
-              This removes the trainer, unassigns linked members and slots, and deletes classes assigned to them.
+              This removes the trainer, unassigns linked members and slots, and deletes classes
+              assigned to them.
             </AlertDialogDescription>
           </AlertDialogHeader>
           <AlertDialogFooter>

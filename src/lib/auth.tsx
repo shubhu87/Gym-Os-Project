@@ -1,20 +1,36 @@
 import * as React from "react";
+import { deleteApp, initializeApp } from "firebase/app";
 import {
+  getAuth,
   onAuthStateChanged,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   updatePassword as firebaseUpdatePassword,
   type User,
 } from "firebase/auth";
-import { collection, deleteDoc, doc, getDoc, getDocs, query, setDoc, where } from "firebase/firestore";
+import {
+  collection,
+  deleteDoc,
+  doc,
+  getDoc,
+  getDocs,
+  query,
+  setDoc,
+  where,
+} from "firebase/firestore";
 import { getFirebaseAuth, getFirebaseDb } from "@/lib/firebase/client";
+import { ensureFirestoreSchemaForUser } from "@/lib/firebase/bootstrap";
 import { collections } from "@/lib/firebase/collections";
-import { firebaseConfig, hasFirebaseConfig, superadminEmail, useFirebaseBackend } from "@/lib/firebase/config";
+import {
+  firebaseConfig,
+  hasFirebaseConfig,
+  superadminEmail,
+  useFirebaseBackend,
+} from "@/lib/firebase/config";
 
 // ─────────────────────────────────────────────────────────────────────────────
-// Mock auth context. Replace the body of `signIn` / `signOut` with real
-// backend calls when wiring your API. The shape below is what every
-// component already consumes — keep it stable.
+// Auth context shared across the app.
+// The shape below is what every component already consumes, so keep it stable.
 // ─────────────────────────────────────────────────────────────────────────────
 
 export type Role = "admin" | "member" | "superadmin";
@@ -24,6 +40,7 @@ export type AuthUser = {
   email: string;
   name: string;
   role: Role;
+  gymId?: string;
 };
 
 type Account = {
@@ -52,8 +69,10 @@ type AuthState = {
     email: string;
     password?: string;
     previousEmail?: string;
+    gymId?: string;
   }) => Promise<string | undefined>;
   deleteMemberAccountData: (input: { userId?: string; email: string }) => Promise<void>;
+  repairCurrentUserProfile: (preferredRole?: Role) => Promise<AuthUser | null>;
   provisionAdminProfile: (input: {
     gymName?: string;
     name: string;
@@ -101,21 +120,20 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             setUser(null);
             return;
           }
-          const profile = await getOrCreateFirebaseProfile(fbUser);
+          const profile = await getFirebaseProfileForBoot(fbUser);
           setUser(profile);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
         } catch {
           // Prevent auth boot from hanging when Firestore profile read fails.
           // Keep session usable with a minimal fallback profile until backend recovers.
+          const fallbackRole = getBootFallbackRole(fbUser);
           if (fbUser) {
             const fallback: AuthUser = {
               id: fbUser.uid,
               email: fbUser.email ?? "",
               name: fbUser.displayName ?? "User",
-              role:
-                superadminEmail && (fbUser.email ?? "").toLowerCase() === superadminEmail
-                  ? "superadmin"
-                  : "admin",
+              role: fallbackRole,
+              gymId: undefined,
             };
             setUser(fallback);
             localStorage.setItem(STORAGE_KEY, JSON.stringify(fallback));
@@ -153,196 +171,204 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setAccounts(next);
   }, []);
 
-  const signIn = React.useCallback<AuthState["signIn"]>(async ({ email, password, role, name }) => {
-    if (useFirebaseBackend) {
-      const auth = getFirebaseAuth();
-      if (!auth) throw new Error("Firebase Auth is not configured.");
-      const db = getFirebaseDb();
-      const normalized = normalizeEmail(email);
+  const signIn = React.useCallback<AuthState["signIn"]>(
+    async ({ email, password, role, name }) => {
+      if (useFirebaseBackend) {
+        const auth = getFirebaseAuth();
+        if (!auth) throw new Error("Firebase Auth is not configured.");
+        const db = getFirebaseDb();
+        const normalized = normalizeEmail(email);
 
-      try {
-        const creds = await signInWithEmailAndPassword(auth, normalized, password);
-        const cachedUser = getCachedAuthUser();
-        if (
-          cachedUser &&
-          cachedUser.email.toLowerCase() === normalized &&
-          cachedUser.role === role
-        ) {
-          setUser(cachedUser);
-          localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedUser));
-          // Refresh profile in background without blocking navigation.
-          if (db) {
-            void getOrCreateFirebaseProfile(creds.user, role, name)
-              .then((fresh) => {
-                setUser(fresh);
-                localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
-              })
-              .catch(() => undefined);
-          }
-          return cachedUser;
-        }
-
-        let profile: AuthUser;
         try {
-          profile = await getOrCreateFirebaseProfile(creds.user, role, name);
-        } catch (profileError) {
-          if (isOfflineFirestoreError(profileError)) {
-            profile = {
-              id: creds.user.uid,
-              email: normalized,
-              name: name?.trim() || (role === "superadmin" ? "Superadmin" : "User"),
-              role,
-            };
-          } else {
-            throw profileError;
+          const creds = await signInWithEmailAndPassword(auth, normalized, password);
+          const cachedUser = getCachedAuthUser();
+          if (
+            cachedUser &&
+            cachedUser.email.toLowerCase() === normalized &&
+            cachedUser.role === role &&
+            !(role === "admin" && !cachedUser.gymId)
+          ) {
+            setUser(cachedUser);
+            localStorage.setItem(STORAGE_KEY, JSON.stringify(cachedUser));
+            // Refresh profile in background without blocking navigation.
+            if (db) {
+              void getOrCreateFirebaseProfile(creds.user, role, name)
+                .then((fresh) => {
+                  setUser(fresh);
+                  localStorage.setItem(STORAGE_KEY, JSON.stringify(fresh));
+                })
+                .catch(() => undefined);
+            }
+            return cachedUser;
           }
-        }
-        if (
-          role === "superadmin" &&
-          profile.role !== "superadmin" &&
-          superadminEmail &&
-          normalized === superadminEmail &&
-          db
-        ) {
-          const patched: AuthUser = { ...profile, role: "superadmin" };
-          await setDoc(
-            doc(db, collections.users, profile.id),
-            {
-              role: "superadmin",
-              updatedAt: new Date().toISOString(),
-            },
-            { merge: true },
-          );
-          profile = patched;
-        }
-        if (profile.role !== role) throw new Error("Use the correct login portal for this account.");
-        setUser(profile);
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-        return profile;
-      } catch (error) {
-        const code =
-          typeof error === "object" &&
-          error &&
-          "code" in error &&
-          typeof (error as { code?: unknown }).code === "string"
-            ? (error as { code: string }).code
-            : "";
 
-        if (role === "member") {
-          if (code === "auth/user-not-found") {
-            throw new Error("Member account not found. Ask your gym admin to create your login in Firebase.");
+          let profile: AuthUser;
+          try {
+            profile = await getOrCreateFirebaseProfile(creds.user, role, name);
+          } catch (profileError) {
+            if (isOfflineFirestoreError(profileError)) {
+              profile = {
+                id: creds.user.uid,
+                email: normalized,
+                name: name?.trim() || (role === "superadmin" ? "Superadmin" : "User"),
+                role,
+                gymId: undefined,
+              };
+            } else {
+              throw profileError;
+            }
           }
-          if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
-            throw new Error("Incorrect email or password.");
+          if (
+            role === "superadmin" &&
+            profile.role !== "superadmin" &&
+            superadminEmail &&
+            normalized === superadminEmail &&
+            db
+          ) {
+            const patched: AuthUser = { ...profile, role: "superadmin" };
+            await setDoc(
+              doc(db, collections.users, profile.id),
+              {
+                role: "superadmin",
+                updatedAt: new Date().toISOString(),
+              },
+              { merge: true },
+            );
+            profile = patched;
           }
-          if (code === "auth/network-request-failed") {
-            throw new Error("Network error. Check your connection and try again.");
-          }
-          throw new Error("Member account not found or invalid credentials.");
-        }
+          if (profile.role !== role)
+            throw new Error("Use the correct login portal for this account.");
+          setUser(profile);
+          localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
+          return profile;
+        } catch (error) {
+          const code =
+            typeof error === "object" &&
+            error &&
+            "code" in error &&
+            typeof (error as { code?: unknown }).code === "string"
+              ? (error as { code: string }).code
+              : "";
 
-        if (role === "superadmin") {
-          if (code === "auth/network-request-failed" || isOfflineFirestoreError(error)) {
+          if (role === "member") {
+            if (code === "auth/user-not-found") {
+              throw new Error(
+                "Member account not found. Ask your gym admin to create your login in Firebase.",
+              );
+            }
+            if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+              throw new Error("Incorrect email or password.");
+            }
+            if (code === "auth/network-request-failed") {
+              throw new Error("Network error. Check your connection and try again.");
+            }
+            throw new Error("Member account not found or invalid credentials.");
+          }
+
+          if (role === "superadmin") {
+            if (code === "auth/network-request-failed" || isOfflineFirestoreError(error)) {
+              throw new Error(
+                "Network/Firestore is temporarily offline. Auth may succeed, but profile lookup failed. Check internet/firestore access and retry.",
+              );
+            }
+            if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+              throw new Error(
+                "Superadmin password is incorrect for this Firebase project. Reset or re-set the password in Firebase Auth.",
+              );
+            }
+            if (code === "auth/user-not-found") {
+              throw new Error(
+                "Superadmin email is not registered in this Firebase project. Create it in Firebase Authentication first.",
+              );
+            }
+            if (code === "auth/operation-not-allowed") {
+              throw new Error("Email/Password sign-in is disabled in Firebase Authentication.");
+            }
+            if (code === "auth/too-many-requests") {
+              throw new Error("Too many failed attempts. Please wait and try again.");
+            }
             throw new Error(
-              "Network/Firestore is temporarily offline. Auth may succeed, but profile lookup failed. Check internet/firestore access and retry.",
+              "Superadmin login failed due to Firebase configuration mismatch. Verify project keys and auth provider setup.",
             );
           }
-          if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
-            throw new Error(
-              "Superadmin password is incorrect for this Firebase project. Reset or re-set the password in Firebase Auth.",
-            );
-          }
-          if (code === "auth/user-not-found") {
-            throw new Error(
-              "Superadmin email is not registered in this Firebase project. Create it in Firebase Authentication first.",
-            );
-          }
-          if (code === "auth/operation-not-allowed") {
-            throw new Error("Email/Password sign-in is disabled in Firebase Authentication.");
-          }
-          if (code === "auth/too-many-requests") {
-            throw new Error("Too many failed attempts. Please wait and try again.");
-          }
-          throw new Error(
-            "Superadmin login failed due to Firebase configuration mismatch. Verify project keys and auth provider setup.",
-          );
-        }
 
-        if (role === "admin") {
-          if (code === "auth/user-not-found") {
-            throw new Error(
-              "No admin account exists for this email yet. Ask your superadmin to create the admin in the control center first.",
-            );
+          if (role === "admin") {
+            if (code === "auth/user-not-found") {
+              throw new Error(
+                "No admin account exists for this email yet. Ask your superadmin to create the admin in the control center first.",
+              );
+            }
+            if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+              throw new Error("Incorrect email or password.");
+            }
+            if (code === "auth/network-request-failed") {
+              throw new Error("Network error. Check your connection and try again.");
+            }
+            if (code === "auth/operation-not-allowed") {
+              throw new Error("Email/Password sign-in is disabled in Firebase Authentication.");
+            }
+            if (code === "auth/too-many-requests") {
+              throw new Error("Too many failed attempts. Please wait and try again.");
+            }
+            throw new Error("Admin sign-in failed. Check your email/password and try again.");
           }
-          if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
-            throw new Error("Incorrect email or password.");
-          }
-          if (code === "auth/network-request-failed") {
-            throw new Error("Network error. Check your connection and try again.");
-          }
-          if (code === "auth/operation-not-allowed") {
-            throw new Error("Email/Password sign-in is disabled in Firebase Authentication.");
-          }
-          if (code === "auth/too-many-requests") {
-            throw new Error("Too many failed attempts. Please wait and try again.");
-          }
-          throw new Error("Admin sign-in failed. Check your email/password and try again.");
-        }
 
-        throw error instanceof Error ? error : new Error("Sign in failed.");
+          throw error instanceof Error ? error : new Error("Sign in failed.");
+        }
       }
-    }
 
-    // ⚠️ Mock only — wire to your backend here.
-    await new Promise((r) => setTimeout(r, 80));
-    if (!email || password.length < 4) {
-      throw new Error("Enter a valid email and a password of 4+ characters.");
-    }
-    const normalized = normalizeEmail(email);
-    const existing = accounts.find((a) => normalizeEmail(a.email) === normalized);
+      // ⚠️ Mock only — wire to your backend here.
+      await new Promise((r) => setTimeout(r, 80));
+      if (!email || password.length < 4) {
+        throw new Error("Enter a valid email and a password of 4+ characters.");
+      }
+      const normalized = normalizeEmail(email);
+      const existing = accounts.find((a) => normalizeEmail(a.email) === normalized);
 
-    if (existing) {
-      if (existing.role !== role) {
-        throw new Error("Use the correct login portal for this account.");
+      if (existing) {
+        if (existing.role !== role) {
+          throw new Error("Use the correct login portal for this account.");
+        }
+        if (existing.password !== password) {
+          throw new Error("Incorrect password.");
+        }
+        const next = toUser(existing);
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        setUser(next);
+        return next;
       }
-      if (existing.password !== password) {
-        throw new Error("Incorrect password.");
-      }
-      const next = toUser(existing);
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      setUser(next);
-      return next;
-    }
 
       if (role === "member") {
-      throw new Error("Member account not found. Ask admin to create your login.");
-    }
+        throw new Error("Member account not found. Ask admin to create your login.");
+      }
       if (role === "superadmin") {
         throw new Error("Superadmin account not found or invalid credentials.");
       }
 
-    const created: Account = {
-      id:
-        typeof crypto !== "undefined" && crypto.randomUUID
-          ? crypto.randomUUID()
-          : String(Date.now() + Math.random()),
-      email: normalized,
-      name:
-        name?.trim() ||
-        normalized
-          .split("@")[0]
-          .replace(/[._-]/g, " ")
-          .replace(/\b\w/g, (c) => c.toUpperCase()),
-      role,
-      password,
-    };
-    const nextAccounts = [created, ...accounts];
-    persistAccounts(nextAccounts);
-    const next = toUser(created);
-    localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-    setUser(next);
-    return next;
-  }, [accounts, persistAccounts]);
+      const created: Account = {
+        id:
+          typeof crypto !== "undefined" && crypto.randomUUID
+            ? crypto.randomUUID()
+            : String(Date.now() + Math.random()),
+        email: normalized,
+        name:
+          name?.trim() ||
+          normalized
+            .split("@")[0]
+            .replace(/[._-]/g, " ")
+            .replace(/\b\w/g, (c) => c.toUpperCase()),
+        role,
+        password,
+      };
+      const nextAccounts = [created, ...accounts];
+      persistAccounts(nextAccounts);
+      const next = toUser(created);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+      setUser(next);
+      return next;
+    },
+    [accounts, persistAccounts],
+  );
 
   const signOut = React.useCallback(() => {
     if (useFirebaseBackend) {
@@ -354,32 +380,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     setUser(null);
   }, []);
 
-  const updateProfile = React.useCallback((input: { name: string; email: string }) => {
-    setUser((prev) => {
-      if (!prev) return prev;
-      const next = { ...prev, name: input.name.trim(), email: normalizeEmail(input.email) };
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
-      if (useFirebaseBackend) {
-        const db = getFirebaseDb();
-        if (db) {
-          void setDoc(
-            doc(db, collections.users, prev.id),
-            {
-              name: next.name,
-              email: next.email,
-              updatedAt: new Date().toISOString(),
-            },
-            { merge: true },
-          );
+  const updateProfile = React.useCallback(
+    (input: { name: string; email: string }) => {
+      setUser((prev) => {
+        if (!prev) return prev;
+        const next = { ...prev, name: input.name.trim(), email: normalizeEmail(input.email) };
+        localStorage.setItem(STORAGE_KEY, JSON.stringify(next));
+        if (useFirebaseBackend) {
+          const db = getFirebaseDb();
+          if (db) {
+            void setDoc(
+              doc(db, collections.users, prev.id),
+              {
+                name: next.name,
+                email: next.email,
+                updatedAt: new Date().toISOString(),
+              },
+              { merge: true },
+            );
+          }
         }
-      }
-      const nextAccounts = accounts.map((a) =>
-        a.id === prev.id ? { ...a, name: next.name, email: next.email } : a,
-      );
-      persistAccounts(nextAccounts);
-      return next;
-    });
-  }, [accounts, persistAccounts]);
+        const nextAccounts = accounts.map((a) =>
+          a.id === prev.id ? { ...a, name: next.name, email: next.email } : a,
+        );
+        persistAccounts(nextAccounts);
+        return next;
+      });
+    },
+    [accounts, persistAccounts],
+  );
 
   const updatePassword = React.useCallback(
     (input: { currentPassword: string; newPassword: string }) => {
@@ -412,12 +441,14 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       email: string;
       password?: string;
       previousEmail?: string;
+      gymId?: string;
     }) => {
       if (useFirebaseBackend) {
         const db = getFirebaseDb();
         if (!db) throw new Error("Firebase is not configured.");
         const email = normalizeEmail(input.email);
         const now = new Date().toISOString();
+        const gymId = input.gymId?.trim();
 
         if (input.userId) {
           await setDoc(
@@ -427,8 +458,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               email,
               name: input.name.trim(),
               role: "member",
+              gymId,
               locale: "en-IN",
               timezone: "Asia/Kolkata",
+              status: "active",
               updatedAt: now,
             },
             { merge: true },
@@ -444,18 +477,35 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           throw new Error("Missing VITE_FIREBASE_API_KEY — cannot create member accounts.");
         }
 
-        const { localId } = await firebaseAuthSignUpRest({
-          email,
-          password: input.password.trim(),
-        });
+        let localId: string;
+        try {
+          ({ localId } = await firebaseAuthSignUpRest({
+            email,
+            password: input.password.trim(),
+          }));
+        } catch (error) {
+          if (
+            error instanceof Error &&
+            error.message === "An account with this email already exists in Firebase Auth."
+          ) {
+            localId = await recoverExistingFirebaseAuthUserId({
+              email,
+              password: input.password.trim(),
+            });
+          } else {
+            throw error;
+          }
+        }
 
         await setDoc(doc(db, collections.users, localId), {
           uid: localId,
           email,
           name: input.name.trim(),
           role: "member",
+          gymId,
           locale: "en-IN",
           timezone: "Asia/Kolkata",
+          status: "active",
           createdAt: now,
           updatedAt: now,
         });
@@ -516,7 +566,10 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
         }
 
         const normalized = normalizeEmail(input.email);
-        const userQuery = query(collection(db, collections.users), where("email", "==", normalized));
+        const userQuery = query(
+          collection(db, collections.users),
+          where("email", "==", normalized),
+        );
         const snap = await getDocs(userQuery);
         await Promise.all(
           snap.docs.flatMap((item) => [
@@ -536,6 +589,23 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [accounts, persistAccounts],
   );
 
+  const repairCurrentUserProfile = React.useCallback(
+    async (preferredRole?: Role) => {
+      if (!useFirebaseBackend) return user;
+      const auth = getFirebaseAuth();
+      const fbUser = auth?.currentUser;
+      if (!fbUser) return null;
+      const repaired = await getOrCreateFirebaseProfile(
+        fbUser,
+        preferredRole ?? user?.role ?? getBootFallbackRole(fbUser),
+      );
+      setUser(repaired);
+      localStorage.setItem(STORAGE_KEY, JSON.stringify(repaired));
+      return repaired;
+    },
+    [user],
+  );
+
   const value = React.useMemo(
     () => ({
       user,
@@ -546,6 +616,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updatePassword,
       upsertMemberAccount,
       deleteMemberAccountData,
+      repairCurrentUserProfile,
       provisionAdminProfile: async (input: {
         gymName?: string;
         name: string;
@@ -571,15 +642,33 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
 
           const now = new Date().toISOString();
           const subscriptionEndsAt = calculateEndDateIso(input.subscriptionMonths);
+          const gymName = input.gymName?.trim() || "Unnamed Gym";
+          const gymId = buildGymId(localId, email);
 
           await setDoc(doc(db, collections.users, localId), {
             uid: localId,
             email,
             name: input.name.trim(),
             role: "admin",
-            gymName: input.gymName?.trim() || "Unnamed Gym",
+            gymId,
+            gymName,
             locale: "en-IN",
             timezone: "Asia/Kolkata",
+            status: "active",
+            createdAt: now,
+            updatedAt: now,
+          });
+
+          await setDoc(doc(db, collections.gyms, gymId), {
+            id: gymId,
+            name: gymName,
+            slug: slugify(gymName),
+            ownerAdminUid: localId,
+            status: "active",
+            contactEmail: email,
+            country: "IN",
+            timezone: "Asia/Kolkata",
+            currency: "INR",
             createdAt: now,
             updatedAt: now,
           });
@@ -588,7 +677,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             doc(db, collections.pendingAdmins, normalizedEmailId(email)),
             {
               uid: localId,
-              gymName: input.gymName?.trim() || "Unnamed Gym",
+              gymId,
+              gymName,
               name: input.name.trim(),
               email,
               role: "admin",
@@ -628,6 +718,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       updatePassword,
       upsertMemberAccount,
       deleteMemberAccountData,
+      repairCurrentUserProfile,
       persistAccounts,
       accounts,
     ],
@@ -654,16 +745,21 @@ async function getOrCreateFirebaseProfile(
       email: fbUser.email ?? "",
       name: fallbackName ?? fbUser.displayName ?? "User",
       role: fallbackRole,
+      gymId: undefined,
     } satisfies AuthUser;
   }
   const ref = doc(db, collections.users, fbUser.uid);
   const snap = await getDoc(ref);
   if (snap.exists()) {
-    const data = snap.data() as { email: string; name: string; role: Role };
+    const data = snap.data() as { email: string; name: string; role: Role; gymId?: string };
     if (data.role !== fallbackRole) {
       throw new Error("Use the correct login portal for this account.");
     }
-    if (superadminEmail && (fbUser.email ?? "").toLowerCase() === superadminEmail && data.role !== "superadmin") {
+    if (
+      superadminEmail &&
+      (fbUser.email ?? "").toLowerCase() === superadminEmail &&
+      data.role !== "superadmin"
+    ) {
       await setDoc(
         ref,
         {
@@ -672,30 +768,92 @@ async function getOrCreateFirebaseProfile(
         },
         { merge: true },
       );
-      return { id: fbUser.uid, email: data.email, name: data.name, role: "superadmin" } satisfies AuthUser;
+      const repaired = await ensureFirestoreSchemaForUser({
+        uid: fbUser.uid,
+        email: data.email,
+        name: data.name,
+        role: "superadmin",
+        gymId: data.gymId,
+      });
+      return {
+        id: fbUser.uid,
+        email: repaired.email,
+        name: repaired.name,
+        role: "superadmin",
+        gymId: repaired.gymId,
+      } satisfies AuthUser;
     }
-    return { id: fbUser.uid, email: data.email, name: data.name, role: data.role } satisfies AuthUser;
+    const repaired = await ensureFirestoreSchemaForUser({
+      uid: fbUser.uid,
+      email: data.email,
+      name: data.name,
+      role: data.role,
+      gymId: data.gymId,
+    });
+    return {
+      id: fbUser.uid,
+      email: repaired.email,
+      name: repaired.name,
+      role: repaired.role as Role,
+      gymId: repaired.gymId,
+    } satisfies AuthUser;
   }
-  const next = {
-    id: fbUser.uid,
+  const repaired = await ensureFirestoreSchemaForUser({
+    uid: fbUser.uid,
     email: fbUser.email ?? "",
     name: fallbackName ?? fbUser.displayName ?? "User",
     role:
       superadminEmail && (fbUser.email ?? "").toLowerCase() === superadminEmail
-        ? ("superadmin" as Role)
+        ? "superadmin"
         : fallbackRole,
-  } satisfies AuthUser;
-  await setDoc(ref, {
-    uid: next.id,
-    email: next.email,
-    name: next.name,
-    role: next.role,
-    locale: "en-IN",
-    timezone: "Asia/Kolkata",
-    createdAt: new Date().toISOString(),
-    updatedAt: new Date().toISOString(),
   });
-  return next;
+  return {
+    id: fbUser.uid,
+    email: repaired.email,
+    name: repaired.name,
+    role: repaired.role as Role,
+    gymId: repaired.gymId,
+  } satisfies AuthUser;
+}
+
+async function getFirebaseProfileForBoot(fbUser: User) {
+  const db = getFirebaseDb();
+  if (!db) {
+    return {
+      id: fbUser.uid,
+      email: fbUser.email ?? "",
+      name: fbUser.displayName ?? "User",
+      role: getBootFallbackRole(fbUser),
+      gymId: undefined,
+    } satisfies AuthUser;
+  }
+
+  const ref = doc(db, collections.users, fbUser.uid);
+  const snap = await getDoc(ref);
+  if (!snap.exists()) {
+    return getOrCreateFirebaseProfile(fbUser, getBootFallbackRole(fbUser));
+  }
+
+  const data = snap.data() as { email?: string; name?: string; role?: Role; gymId?: string };
+  const role =
+    superadminEmail && (fbUser.email ?? "").toLowerCase() === superadminEmail
+      ? "superadmin"
+      : (data.role ?? getBootFallbackRole(fbUser));
+  const repaired = await ensureFirestoreSchemaForUser({
+    uid: fbUser.uid,
+    email: data.email ?? fbUser.email ?? "",
+    name: data.name ?? fbUser.displayName ?? "User",
+    role,
+    gymId: data.gymId,
+  });
+
+  return {
+    id: fbUser.uid,
+    email: repaired.email,
+    name: repaired.name,
+    role: repaired.role as Role,
+    gymId: repaired.gymId,
+  } satisfies AuthUser;
 }
 
 type FirebaseAuthRestError = { error?: { message?: string; errors?: { message?: string }[] } };
@@ -739,6 +897,18 @@ function normalizedEmailId(email: string) {
   return email.replace(/[^a-z0-9]/gi, "_");
 }
 
+function buildGymId(uid: string, email: string) {
+  return `gym_${slugify(email.split("@")[0] || uid).slice(0, 24) || uid.slice(0, 12)}`;
+}
+
+function slugify(value: string) {
+  return value
+    .trim()
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, "-")
+    .replace(/^-+|-+$/g, "");
+}
+
 function calculateEndDateIso(months: number) {
   const d = new Date();
   d.setMonth(d.getMonth() + Math.max(1, months));
@@ -760,5 +930,52 @@ function getCachedAuthUser() {
     return JSON.parse(raw) as AuthUser;
   } catch {
     return null;
+  }
+}
+
+function getBootFallbackRole(fbUser: User): Role {
+  const cached = getCachedAuthUser();
+  if (
+    cached &&
+    (cached.id === fbUser.uid ||
+      (!!cached.email &&
+        !!fbUser.email &&
+        cached.email.toLowerCase() === fbUser.email.toLowerCase()))
+  ) {
+    return cached.role;
+  }
+  if (superadminEmail && (fbUser.email ?? "").toLowerCase() === superadminEmail) {
+    return "superadmin";
+  }
+  return "member";
+}
+
+async function recoverExistingFirebaseAuthUserId(input: { email: string; password: string }) {
+  const appName = `gymos-recovery-${Date.now()}`;
+  const app = initializeApp(firebaseConfig, appName);
+  const auth = getAuth(app);
+
+  try {
+    const creds = await signInWithEmailAndPassword(auth, input.email, input.password);
+    return creds.user.uid;
+  } catch (error) {
+    const code =
+      typeof error === "object" &&
+      error &&
+      "code" in error &&
+      typeof (error as { code?: unknown }).code === "string"
+        ? (error as { code: string }).code
+        : "";
+    if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
+      throw new Error(
+        "This email already exists in Firebase Auth. Enter the existing member password to restore the Firestore profile.",
+      );
+    }
+    throw error instanceof Error
+      ? error
+      : new Error("Unable to recover the existing Firebase account.");
+  } finally {
+    await auth.signOut().catch(() => undefined);
+    await deleteApp(app).catch(() => undefined);
   }
 }

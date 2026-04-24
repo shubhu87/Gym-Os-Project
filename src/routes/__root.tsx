@@ -6,8 +6,6 @@ import { PlansProvider } from "@/lib/plansStore";
 import { Toaster } from "@/components/ui/sonner";
 import { ThemeProvider } from "@/hooks/use-theme";
 
-import appCss from "../styles.css?url";
-
 function NotFoundComponent() {
   return (
     <div className="flex min-h-screen items-center justify-center bg-background px-4">
@@ -52,7 +50,6 @@ export const Route = createRootRoute({
       { name: "twitter:site", content: "@GYMOS" },
     ],
     links: [
-      { rel: "stylesheet", href: appCss },
       { rel: "preconnect", href: "https://fonts.googleapis.com" },
       { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
       {
@@ -61,38 +58,27 @@ export const Route = createRootRoute({
       },
     ],
   }),
-  shellComponent: RootShell,
   component: RootComponent,
   notFoundComponent: NotFoundComponent,
 });
 
-function RootShell({ children }: { children: React.ReactNode }) {
-  return (
-    <html lang="en">
-      <head>
-        <HeadContent />
-      </head>
-      <body>
-        {children}
-        <Scripts />
-      </body>
-    </html>
-  );
-}
-
 function RootComponent() {
   return (
-    <ThemeProvider>
-      <AuthProvider>
-        <NotificationProvider>
-          <PlansProvider>
-            <InvoicesProvider>
-              <Outlet />
-              <Toaster />
-            </InvoicesProvider>
-          </PlansProvider>
-        </NotificationProvider>
-      </AuthProvider>
-    </ThemeProvider>
+    <>
+      <HeadContent />
+      <ThemeProvider>
+        <AuthProvider>
+          <NotificationProvider>
+            <PlansProvider>
+              <InvoicesProvider>
+                <Outlet />
+                <Toaster />
+                <Scripts />
+              </InvoicesProvider>
+            </PlansProvider>
+          </NotificationProvider>
+        </AuthProvider>
+      </ThemeProvider>
+    </>
   );
 }

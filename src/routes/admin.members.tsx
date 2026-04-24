@@ -33,13 +33,14 @@ import { Plus, Filter, Search, Trash2, Pencil } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { useAuth } from "@/lib/auth";
+import { adminGymResolutionErrorMessage, ensureOperationalGymId } from "@/lib/firebase/bootstrap";
 import { useCollectionData } from "@/lib/firebase/useCollectionData";
 import { membersRepo } from "@/lib/firebase/repos";
 import type { GymMember } from "@/lib/models/firestore";
 import type { Member, MemberStatus } from "@/lib/entities";
 import { useInvoices } from "@/lib/invoicesStore";
-import { buildMemberInvoice } from "@/lib/billing";
 import { formatINR } from "@/lib/india";
+import { usePlans } from "@/lib/plansStore";
 
 export const Route = createFileRoute("/admin/members")({
   component: MembersPage,
@@ -89,15 +90,26 @@ function toUiMember(member: GymMember): Member {
 }
 
 function MembersPage() {
+  const { user, upsertMemberAccount, deleteMemberAccountData, repairCurrentUserProfile } =
+    useAuth();
   const { rows, setRows } = useCollectionData(membersRepo);
   const [query, setQuery] = React.useState("");
   const [statusFilter, setStatusFilter] = React.useState<"All" | Member["status"]>("All");
   const [openForm, setOpenForm] = React.useState(false);
   const [editing, setEditing] = React.useState<Member | null>(null);
   const [confirmDel, setConfirmDel] = React.useState<Member | null>(null);
-  const { upsertMemberAccount, deleteMemberAccountData } = useAuth();
-  const { invoices, upsertInvoice } = useInvoices();
+  const [selectedPlanId, setSelectedPlanId] = React.useState("custom");
+  const [selectedStatus, setSelectedStatus] = React.useState<MemberStatus>("Active");
+  const { syncMemberInvoice, removeMemberBillingRecords } = useInvoices();
+  const { plans } = usePlans();
   const list = React.useMemo(() => rows.map(toUiMember), [rows]);
+
+  React.useEffect(() => {
+    if (!openForm) return;
+    const current = rows.find((item) => item.id === editing?.id);
+    setSelectedPlanId(current?.planId ?? "custom");
+    setSelectedStatus(editing?.status ?? "Active");
+  }, [editing?.id, editing?.status, openForm, rows]);
 
   const filtered = list.filter((member) => {
     const normalized = query.toLowerCase();
@@ -121,15 +133,35 @@ function MembersPage() {
   }
 
   async function handleSave(form: FormData) {
+    let gymId = user?.gymId?.trim();
     const name = String(form.get("name") || "").trim();
     const email = String(form.get("email") || "").trim();
     const phone = String(form.get("phone") || "").trim();
     const password = String(form.get("password") || "").trim();
     const billingAmount = Number(form.get("billingAmount") || 0);
+    const planId = String(form.get("planId") || "custom");
     const status = String(form.get("status") || "Active") as MemberStatus;
+    const selectedPlan = plans.find((plan) => plan.id === planId);
 
     if (!name || !email) {
       toast.error("Name and email are required");
+      return;
+    }
+    if (!gymId) {
+      const repaired = await repairCurrentUserProfile("admin").catch(() => null);
+      gymId = repaired?.gymId?.trim();
+    }
+    if (!gymId) {
+      gymId =
+        (await ensureOperationalGymId({
+          uid: user?.id,
+          email: user?.email,
+          name: user?.name,
+          role: "admin",
+        }).catch(() => undefined)) || undefined;
+    }
+    if (!gymId) {
+      toast.error(adminGymResolutionErrorMessage);
       return;
     }
     if (billingAmount < 0) {
@@ -151,14 +183,14 @@ function MembersPage() {
 
       const next: GymMember = {
         ...existing,
+        gymId: existing.gymId || gymId,
         name,
         email,
         phone,
         billingAmount,
-        planId: undefined,
-        planName: "Custom billing",
+        planId: selectedPlan?.id,
+        planName: selectedPlan?.name ?? "Custom billing",
         status: status === "Active" ? "active" : status === "Expired" ? "expired" : "trial",
-        renews: existing.renewsAt ?? existing.joinedAt ?? addMonthsISO(1),
         renewsAt: existing.renewsAt ?? existing.joinedAt ?? addMonthsISO(1),
         initials: initialsOf(name),
         updatedAt: new Date().toISOString(),
@@ -171,11 +203,12 @@ function MembersPage() {
           email,
           previousEmail: editing.email,
           password: password || undefined,
+          gymId: next.gymId,
         });
         const persisted = { ...next, userId: userId ?? next.userId };
         setRows((prev) => prev.map((item) => (item.id === editing.id ? persisted : item)));
         await membersRepo.upsert(persisted);
-        upsertInvoice(buildMemberInvoice(persisted, invoices));
+        await syncMemberInvoice(persisted);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Unable to update member");
         return;
@@ -191,19 +224,18 @@ function MembersPage() {
       const now = new Date().toISOString();
       const renewsAt = addMonthsISO(1);
       const next: GymMember = {
-        id: `M-${1100 + list.length}`,
-        gymId: "gym_demo_hq",
+        id: `M-${Date.now()}`,
+        gymId,
         name,
         email,
         phone,
-        memberCode: `M-${1100 + list.length}`,
+        memberCode: `M-${Date.now()}`,
         billingAmount,
-        planId: undefined,
-        planName: "Custom billing",
+        planId: selectedPlan?.id,
+        planName: selectedPlan?.name ?? "Custom billing",
         status: status === "Active" ? "active" : status === "Expired" ? "expired" : "trial",
         joined: todayISO(),
         joinedAt: todayISO(),
-        renews: renewsAt,
         renewsAt,
         initials: initialsOf(name),
         createdAt: now,
@@ -211,11 +243,11 @@ function MembersPage() {
       };
 
       try {
-        const userId = await upsertMemberAccount({ name, email, password });
+        const userId = await upsertMemberAccount({ name, email, password, gymId });
         const persisted = { ...next, userId };
         setRows((prev) => [persisted, ...prev]);
         await membersRepo.upsert(persisted);
-        upsertInvoice(buildMemberInvoice(persisted, invoices));
+        await syncMemberInvoice(persisted);
       } catch (error) {
         toast.error(error instanceof Error ? error.message : "Unable to create member");
         return;
@@ -232,6 +264,7 @@ function MembersPage() {
     const member = rows.find((item) => item.id === confirmDel.id);
     setRows((prev) => prev.filter((item) => item.id !== confirmDel.id));
     await membersRepo.remove(confirmDel.id);
+    await removeMemberBillingRecords({ memberId: confirmDel.id, userId: member?.userId });
     await deleteMemberAccountData({
       userId: member?.userId,
       email: confirmDel.email,
@@ -393,7 +426,13 @@ function MembersPage() {
                 <Label htmlFor="email" className="text-xs">
                   Email
                 </Label>
-                <Input id="email" name="email" type="email" defaultValue={editing?.email} required />
+                <Input
+                  id="email"
+                  name="email"
+                  type="email"
+                  defaultValue={editing?.email}
+                  required
+                />
               </div>
               <div className="space-y-1.5">
                 <Label htmlFor="phone" className="text-xs">
@@ -410,11 +449,31 @@ function MembersPage() {
                 id="password"
                 name="password"
                 type="password"
-                placeholder={editing ? "Leave blank to keep current password" : "Set login password"}
+                placeholder={
+                  editing ? "Leave blank to keep current password" : "Set login password"
+                }
                 required={!editing}
               />
             </div>
-            <div className="grid grid-cols-2 gap-3">
+            <input type="hidden" name="planId" value={selectedPlanId} />
+            <input type="hidden" name="status" value={selectedStatus} />
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1.5">
+                <Label className="text-xs">Plan</Label>
+                <Select value={selectedPlanId} onValueChange={setSelectedPlanId}>
+                  <SelectTrigger>
+                    <SelectValue />
+                  </SelectTrigger>
+                  <SelectContent>
+                    <SelectItem value="custom">Custom billing</SelectItem>
+                    {plans.map((plan) => (
+                      <SelectItem key={plan.id} value={plan.id}>
+                        {plan.name}
+                      </SelectItem>
+                    ))}
+                  </SelectContent>
+                </Select>
+              </div>
               <div className="space-y-1.5">
                 <Label htmlFor="billingAmount" className="text-xs">
                   Amount paid
@@ -430,7 +489,10 @@ function MembersPage() {
               </div>
               <div className="space-y-1.5">
                 <Label className="text-xs">Status</Label>
-                <Select name="status" defaultValue={editing?.status ?? "Active"}>
+                <Select
+                  value={selectedStatus}
+                  onValueChange={(value) => setSelectedStatus(value as MemberStatus)}
+                >
                   <SelectTrigger>
                     <SelectValue />
                   </SelectTrigger>

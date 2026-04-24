@@ -6,6 +6,7 @@ import * as React from "react";
 import { useAuth } from "@/lib/auth";
 import { formatINR } from "@/lib/india";
 import { useInvoices } from "@/lib/invoicesStore";
+import { getMemberInvoices, getPaidAmountForMember } from "@/lib/billing";
 import { useCollectionData } from "@/lib/firebase/useCollectionData";
 import { membersRepo } from "@/lib/firebase/repos";
 
@@ -16,12 +17,21 @@ export const Route = createFileRoute("/portal/billing")({
 function PortalBilling() {
   const [cancelRequested, setCancelRequested] = React.useState(false);
   const { user } = useAuth();
-  const { invoices } = useInvoices();
+  const { invoices, payments } = useInvoices();
   const { rows: members } = useCollectionData(membersRepo);
   const memberRecord = members.find((member) => member.userId === user?.id || member.email === user?.email);
-  const history = invoices.filter((invoice) => invoice.memberId === memberRecord?.id || invoice.member === user?.name);
+  const history = getMemberInvoices(invoices, {
+    memberId: memberRecord?.id,
+    userId: memberRecord?.userId ?? user?.id,
+    memberName: memberRecord?.name ?? user?.name,
+  }).sort((a, b) => b.issued.localeCompare(a.issued));
   const currentAmount = memberRecord?.billingAmount ?? history[0]?.amount ?? 0;
   const membershipLabel = memberRecord?.planName ?? "Membership";
+  const lastPaid = getPaidAmountForMember(payments, {
+    memberId: memberRecord?.id,
+    userId: memberRecord?.userId ?? user?.id,
+    memberName: memberRecord?.name ?? user?.name,
+  });
 
   return (
     <>
@@ -60,6 +70,9 @@ function PortalBilling() {
                 Cancellation requested. Membership remains active until the current paid cycle ends.
               </div>
             )}
+            <div className="mt-4 text-xs text-muted-foreground">
+              Last payment: {lastPaid ? `${formatINR(lastPaid.amount)} on ${new Date(lastPaid.paidAt ?? "").toLocaleDateString()}` : "No payment recorded yet."}
+            </div>
           </div>
 
           <div className="rounded-2xl border border-border bg-card overflow-hidden">

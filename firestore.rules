@@ -57,10 +57,21 @@ service cloud.firestore {
       return isAdmin() || isSuperadmin();
     }
 
+    function isManagedUserRole() {
+      return request.resource.data.role in ["member", "trainer", "staff"];
+    }
+
     match /users/{uid} {
       allow read: if isOwner(uid) || isAdmin() || isSuperadmin();
-      allow create: if isOwner(uid) || isSuperadmin();
-      allow update: if isOwner(uid) || isAdmin() || isSuperadmin();
+      allow create: if
+        isOwner(uid) ||
+        isSuperadmin() ||
+        (isAdmin() && isManagedUserRole() && sameGymFromRequest());
+      allow update: if
+        isOwner(uid) ||
+        isSuperadmin() ||
+        (isAdmin() && sameGymFromRequest()) ||
+        (isAdmin() && sameGymFromResource());
       allow delete: if isSuperadmin();
     }
 

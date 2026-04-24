@@ -4,6 +4,7 @@ import { Topbar } from "@/components/Topbar";
 import { Button } from "@/components/ui/button";
 import { PaymentDialog } from "@/components/PaymentDialog";
 import { useInvoices } from "@/lib/invoicesStore";
+import { getMemberInvoices } from "@/lib/billing";
 import { CreditCard, QrCode, Smartphone, Link2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { useAuth } from "@/lib/auth";
@@ -49,18 +50,22 @@ function PortalPay() {
   const [openCardManager, setOpenCardManager] = React.useState(false);
   const [savedCard, setSavedCard] = React.useState(getSavedCard);
   const { user } = useAuth();
-  const { invoices, upsertInvoice } = useInvoices();
+  const { invoices, recordPayment } = useInvoices();
   const { rows: members } = useCollectionData(membersRepo);
   const memberRecord = members.find((member) => member.userId === user?.id || member.email === user?.email);
-  const myInvoices = invoices.filter((invoice) => invoice.memberId === memberRecord?.id || invoice.member === user?.name);
+  const myInvoices = getMemberInvoices(invoices, {
+    memberId: memberRecord?.id,
+    userId: memberRecord?.userId ?? user?.id,
+    memberName: memberRecord?.name ?? user?.name,
+  }).sort((a, b) => b.issued.localeCompare(a.issued));
   const dueInvoice = myInvoices.find((invoice) => invoice.status !== "Paid");
   const dueAmount = dueInvoice?.amount ?? memberRecord?.billingAmount ?? 0;
   const membershipLabel = memberRecord?.planName ?? "Membership";
   const isPaid = !dueInvoice;
 
-  function handlePaymentSuccess() {
+  async function handlePaymentSuccess() {
     if (!dueInvoice) return;
-    upsertInvoice({ ...dueInvoice, status: "Paid" });
+    await recordPayment({ invoiceId: dueInvoice.id, mode: "upi" });
   }
 
   function saveCard(form: FormData) {
@@ -169,7 +174,7 @@ function PortalPay() {
         onOpenChange={setOpen}
         amount={dueAmount}
         reference={`${membershipLabel} payment`}
-        onSuccess={handlePaymentSuccess}
+        onSuccess={() => void handlePaymentSuccess()}
       />
 
       <Dialog open={openCardManager} onOpenChange={setOpenCardManager}>

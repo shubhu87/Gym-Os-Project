@@ -5,6 +5,8 @@ import { Button } from "@/components/ui/button";
 import { Plus, Mail, Phone, Trash2 } from "lucide-react";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
+import { useAuth } from "@/lib/auth";
+import { adminGymResolutionErrorMessage, ensureOperationalGymId } from "@/lib/firebase/bootstrap";
 import { useCollectionData } from "@/lib/firebase/useCollectionData";
 import { staffRepo } from "@/lib/firebase/repos";
 import { formatINR } from "@/lib/india";
@@ -74,6 +76,7 @@ function initialsOf(name: string) {
 }
 
 function StaffPage() {
+  const { user, repairCurrentUserProfile } = useAuth();
   const { rows: staff, setRows: setStaff } = useCollectionData(staffRepo);
   const [openForm, setOpenForm] = React.useState(false);
   const [viewing, setViewing] = React.useState<GymStaff | null>(null);
@@ -82,6 +85,7 @@ function StaffPage() {
   const totalPayroll = staff.reduce((sum, member) => sum + member.salary, 0);
 
   async function saveStaff(form: FormData) {
+    let gymId = user?.gymId?.trim();
     const name = String(form.get("name") || "").trim();
     const role = String(form.get("role") || editing?.role || "front_desk") as StaffRole;
     const email = String(form.get("email") || "").trim();
@@ -91,6 +95,23 @@ function StaffPage() {
 
     if (!name || !email) {
       toast.error("Staff name and email are required");
+      return;
+    }
+    if (!gymId) {
+      const repaired = await repairCurrentUserProfile("admin").catch(() => null);
+      gymId = repaired?.gymId?.trim();
+    }
+    if (!gymId) {
+      gymId =
+        (await ensureOperationalGymId({
+          uid: user?.id,
+          email: user?.email,
+          name: user?.name,
+          role: "admin",
+        }).catch(() => undefined)) || undefined;
+    }
+    if (!gymId) {
+      toast.error(adminGymResolutionErrorMessage);
       return;
     }
 
@@ -116,7 +137,7 @@ function StaffPage() {
       const id = `S-${String(staff.length + 1).padStart(2, "0")}`;
       const next: GymStaff = {
         id,
-        gymId: "gym_demo_hq",
+        gymId,
         staffCode: id,
         name,
         role,
@@ -188,10 +209,12 @@ function StaffPage() {
             </div>
             <dl className="mt-4 space-y-2 text-xs">
               <div className="flex items-center gap-2 text-muted-foreground">
-                <Mail className="h-3.5 w-3.5" /> <span className="text-foreground">{member.email}</span>
+                <Mail className="h-3.5 w-3.5" />{" "}
+                <span className="text-foreground">{member.email}</span>
               </div>
               <div className="flex items-center gap-2 text-muted-foreground">
-                <Phone className="h-3.5 w-3.5" /> <span className="text-foreground">{member.phone}</span>
+                <Phone className="h-3.5 w-3.5" />{" "}
+                <span className="text-foreground">{member.phone}</span>
               </div>
             </dl>
             <div className="mt-4 pt-4 border-t border-border grid grid-cols-2 gap-3 text-xs">
@@ -245,7 +268,9 @@ function StaffPage() {
       >
         <DialogContent className="sm:max-w-md">
           <DialogHeader>
-            <DialogTitle className="font-display text-xl">{editing ? "Edit staff" : "Add staff"}</DialogTitle>
+            <DialogTitle className="font-display text-xl">
+              {editing ? "Edit staff" : "Add staff"}
+            </DialogTitle>
             <DialogDescription>
               {editing
                 ? "Update the staff profile details below."
@@ -295,7 +320,12 @@ function StaffPage() {
               </div>
               <div className="space-y-1.5">
                 <Label>Monthly salary</Label>
-                <Input name="salary" type="number" min={0} defaultValue={editing?.salary ?? 18000} />
+                <Input
+                  name="salary"
+                  type="number"
+                  min={0}
+                  defaultValue={editing?.salary ?? 18000}
+                />
               </div>
             </div>
             <DialogFooter>

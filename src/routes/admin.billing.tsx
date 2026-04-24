@@ -11,6 +11,7 @@ import {
 } from "@/components/ui/select";
 import { Download } from "lucide-react";
 import { useInvoices, type InvoiceStatus } from "@/lib/invoicesStore";
+import { getRevenueMtd } from "@/lib/billing";
 import { cn } from "@/lib/utils";
 import { toast } from "sonner";
 import { formatINR } from "@/lib/india";
@@ -26,16 +27,10 @@ const tone: Record<string, string> = {
 };
 
 function BillingPage() {
-  const { invoices, setStatus } = useInvoices();
+  const { invoices, payments, setStatus } = useInvoices();
   const outstanding = invoices.filter((invoice) => invoice.status !== "Paid").reduce((sum, invoice) => sum + invoice.amount, 0);
-  const paid = invoices.filter((invoice) => invoice.status === "Paid").reduce((sum, invoice) => sum + invoice.amount, 0);
-  const mtd = invoices
-    .filter(
-      (invoice) =>
-        invoice.issued.slice(0, 7) === new Date().toISOString().slice(0, 7) &&
-        invoice.status === "Paid",
-    )
-    .reduce((sum, invoice) => sum + invoice.amount, 0);
+  const paid = payments.filter((payment) => payment.status === "paid").reduce((sum, payment) => sum + payment.amount, 0);
+  const mtd = getRevenueMtd(payments);
 
   function update(id: string, status: InvoiceStatus) {
     setStatus(id, status);

@@ -118,6 +118,12 @@ function AdminLogin() {
           {!loading && <ArrowRight className="h-4 w-4" />}
         </Button>
 
+        <Link to="/login/member" className="block">
+          <Button type="button" variant="outline" size="lg" className="w-full">
+            Go to member login
+          </Button>
+        </Link>
+
         <div className="text-xs text-muted-foreground text-center">Fast secure login for gym admins.</div>
       </form>
     </AuthShell>

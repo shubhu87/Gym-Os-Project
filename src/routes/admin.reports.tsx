@@ -18,8 +18,9 @@ import {
   CartesianGrid,
 } from "recharts";
 import { useCollectionData } from "@/lib/firebase/useCollectionData";
-import { checkinsRepo, invoicesRepo, membersRepo } from "@/lib/firebase/repos";
-import { getCheckInsByHour, getPlanMix, getRetentionSeries, getRevenueSeries } from "@/lib/analytics";
+import { checkinsRepo, membersRepo, paymentsRepo } from "@/lib/firebase/repos";
+import { getCheckInsByHour, getPaymentRevenueSeries, getPlanMix, getRetentionSeries } from "@/lib/analytics";
+import { getRevenueMtd } from "@/lib/billing";
 import { formatINR } from "@/lib/india";
 
 export const Route = createFileRoute("/admin/reports")({
@@ -36,20 +37,14 @@ const tooltipStyle = {
 
 function ReportsPage() {
   const { rows: members } = useCollectionData(membersRepo);
-  const { rows: invoices } = useCollectionData(invoicesRepo);
+  const { rows: payments } = useCollectionData(paymentsRepo);
   const { rows: checkins } = useCollectionData(checkinsRepo);
-  const revenue30d = getRevenueSeries(invoices);
+  const revenue30d = getPaymentRevenueSeries(payments);
   const planMix = getPlanMix(members);
   const retention12m = getRetentionSeries(members);
   const checkInsByHour = getCheckInsByHour(checkins);
   const total = planMix.reduce((sum, plan) => sum + plan.value, 0);
-  const mrr = invoices
-    .filter(
-      (invoice) =>
-        invoice.status === "Paid" &&
-        invoice.issued.slice(0, 7) === new Date().toISOString().slice(0, 7),
-    )
-    .reduce((sum, invoice) => sum + invoice.amount, 0);
+  const mrr = getRevenueMtd(payments);
 
   return (
     <>
@@ -66,8 +61,8 @@ function ReportsPage() {
           <div className="lg:col-span-2 rounded-xl border border-border bg-card p-5">
             <div className="flex items-baseline justify-between mb-4">
               <div>
-                <div className="font-display text-lg">Revenue - last invoices</div>
-                <div className="text-xs text-muted-foreground">Paid invoices only</div>
+                <div className="font-display text-lg">Revenue - last payments</div>
+                <div className="text-xs text-muted-foreground">Completed payments only</div>
               </div>
             </div>
             <div className="h-72">

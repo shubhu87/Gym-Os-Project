@@ -10,6 +10,7 @@ import { formatINR, formatISTDate } from "@/lib/india";
 import { collection, onSnapshot } from "firebase/firestore";
 import { getFirebaseDb } from "@/lib/firebase/client";
 import { collections } from "@/lib/firebase/collections";
+import { isSystemSeedDoc } from "@/lib/firebase/systemDocs";
 import type { PendingAdmin, FirestoreUser } from "@/lib/models/firestore";
 import { StatCard } from "@/components/StatCard";
 import { useFirebaseBackend } from "@/lib/firebase/config";
@@ -44,10 +45,10 @@ function SuperadminHome() {
       setAdminUsers(users.filter((u) => u.role === "admin"));
     });
     const unsubMembers = onSnapshot(collection(db, collections.members), (snap) => {
-      setMembersCount(snap.size);
+      setMembersCount(snap.docs.filter((d) => !isSystemSeedDoc(d.data())).length);
     });
     const unsubInvoices = onSnapshot(collection(db, collections.invoices), (snap) => {
-      setInvoicesCount(snap.size);
+      setInvoicesCount(snap.docs.filter((d) => !isSystemSeedDoc(d.data())).length);
     });
     return () => {
       unsubPending();
@@ -104,126 +105,166 @@ function SuperadminHome() {
       />
       <div className="px-6 lg:px-10 py-8 space-y-6">
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Total clients" value={String(pendingAdmins.length)} hint="onboarded gyms" accent />
-          <StatCard label="Active subscriptions" value={String(activeClients)} hint="currently active" />
-          <StatCard label="Total revenue" value={formatINR(totalRevenue)} hint="across client subscriptions" />
+          <StatCard
+            label="Total clients"
+            value={String(pendingAdmins.length)}
+            hint="onboarded gyms"
+            accent
+          />
+          <StatCard
+            label="Active subscriptions"
+            value={String(activeClients)}
+            hint="currently active"
+          />
+          <StatCard
+            label="Total revenue"
+            value={formatINR(totalRevenue)}
+            hint="across client subscriptions"
+          />
           <StatCard label="Expiring in 30 days" value={String(expiringSoon)} hint="renewal risk" />
         </section>
 
         <section className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
-          <StatCard label="Admin accounts live" value={String(adminUsers.length)} hint="role = admin" />
-          <StatCard label="Members in network" value={String(membersCount)} hint="from Firestore members" />
-          <StatCard label="Invoices in system" value={String(invoicesCount)} hint="billing records" />
-          <StatCard label="Current user" value={user?.name ?? "Superadmin"} hint={user?.email ?? ""} />
+          <StatCard
+            label="Admin accounts live"
+            value={String(adminUsers.length)}
+            hint="role = admin"
+          />
+          <StatCard
+            label="Members in network"
+            value={String(membersCount)}
+            hint="from Firestore members"
+          />
+          <StatCard
+            label="Invoices in system"
+            value={String(invoicesCount)}
+            hint="billing records"
+          />
+          <StatCard
+            label="Current user"
+            value={user?.name ?? "Superadmin"}
+            hint={user?.email ?? ""}
+          />
         </section>
 
         <div className="grid gap-6 lg:grid-cols-2">
-        <section className="rounded-2xl border border-border bg-card p-6">
-          <h2 className="font-display text-xl">Create gym admin</h2>
-          <p className="mt-2 text-sm text-muted-foreground">
-            Creates a real Firebase login for the gym owner, plus billing metadata for your records.
-          </p>
-          <form className="mt-5 space-y-3" onSubmit={onCreateAdmin}>
-            <div className="space-y-1.5">
-              <Label htmlFor="gym-name">Gym name</Label>
-              <Input
-                id="gym-name"
-                value={gymName}
-                onChange={(e) => setGymName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="client-name">Client name</Label>
-              <Input
-                id="client-name"
-                value={name}
-                onChange={(e) => setName(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="client-email">Admin email</Label>
-              <Input
-                id="client-email"
-                type="email"
-                value={email}
-                onChange={(e) => setEmail(e.target.value)}
-                required
-              />
-            </div>
-            <div className="space-y-1.5">
-              <Label htmlFor="client-password">Temporary password</Label>
-              <Input
-                id="client-password"
-                type="password"
-                value={password}
-                onChange={(e) => setPassword(e.target.value)}
-                required
-              />
-            </div>
-            <div className="grid grid-cols-2 gap-3">
+          <section className="rounded-2xl border border-border bg-card p-6">
+            <h2 className="font-display text-xl">Create gym admin</h2>
+            <p className="mt-2 text-sm text-muted-foreground">
+              Creates a real Firebase login for the gym owner, plus billing metadata for your
+              records.
+            </p>
+            <form className="mt-5 space-y-3" onSubmit={onCreateAdmin}>
               <div className="space-y-1.5">
-                <Label htmlFor="client-months">Subscription months</Label>
+                <Label htmlFor="gym-name">Gym name</Label>
                 <Input
-                  id="client-months"
-                  type="number"
-                  min={1}
-                  value={String(subscriptionMonths)}
-                  onChange={(e) => setSubscriptionMonths(Math.max(1, Number(e.target.value) || 1))}
+                  id="gym-name"
+                  value={gymName}
+                  onChange={(e) => setGymName(e.target.value)}
                   required
                 />
               </div>
               <div className="space-y-1.5">
-                <Label htmlFor="client-amount">Subscription amount (INR)</Label>
+                <Label htmlFor="client-name">Client name</Label>
                 <Input
-                  id="client-amount"
-                  type="number"
-                  min={1}
-                  value={String(subscriptionAmount)}
-                  onChange={(e) => setSubscriptionAmount(Math.max(1, Number(e.target.value) || 1))}
+                  id="client-name"
+                  value={name}
+                  onChange={(e) => setName(e.target.value)}
                   required
                 />
               </div>
-            </div>
-            <Button type="submit" size="sm" disabled={loading}>
-              {loading ? "Creating..." : "Create admin account"}
-            </Button>
-          </form>
-        </section>
+              <div className="space-y-1.5">
+                <Label htmlFor="client-email">Admin email</Label>
+                <Input
+                  id="client-email"
+                  type="email"
+                  value={email}
+                  onChange={(e) => setEmail(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <Label htmlFor="client-password">Temporary password</Label>
+                <Input
+                  id="client-password"
+                  type="password"
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  required
+                />
+              </div>
+              <div className="grid grid-cols-2 gap-3">
+                <div className="space-y-1.5">
+                  <Label htmlFor="client-months">Subscription months</Label>
+                  <Input
+                    id="client-months"
+                    type="number"
+                    min={1}
+                    value={String(subscriptionMonths)}
+                    onChange={(e) =>
+                      setSubscriptionMonths(Math.max(1, Number(e.target.value) || 1))
+                    }
+                    required
+                  />
+                </div>
+                <div className="space-y-1.5">
+                  <Label htmlFor="client-amount">Subscription amount (INR)</Label>
+                  <Input
+                    id="client-amount"
+                    type="number"
+                    min={1}
+                    value={String(subscriptionAmount)}
+                    onChange={(e) =>
+                      setSubscriptionAmount(Math.max(1, Number(e.target.value) || 1))
+                    }
+                    required
+                  />
+                </div>
+              </div>
+              <Button type="submit" size="sm" disabled={loading}>
+                {loading ? "Creating..." : "Create admin account"}
+              </Button>
+            </form>
+          </section>
 
-        <section className="rounded-2xl border border-border bg-card p-6">
-          <h2 className="font-display text-xl">Clients analysis</h2>
-          <div className="mt-4 rounded-xl border border-border overflow-hidden">
-            <div className="grid grid-cols-6 gap-3 px-4 py-3 text-xs uppercase tracking-[0.12em] text-muted-foreground border-b border-border">
-              <span>Gym</span>
-              <span>Client</span>
-              <span>Email</span>
-              <span>Plan amount</span>
-              <span>Ends</span>
-              <span>Status</span>
-            </div>
-            <div className="max-h-[360px] overflow-y-auto">
-              {pendingAdmins.length === 0 ? (
-                <div className="px-4 py-6 text-sm text-muted-foreground">No clients provisioned yet.</div>
-              ) : (
-                pendingAdmins.map((client, idx) => (
-                  <div
-                    key={`${client.email}-${idx}`}
-                    className="grid grid-cols-6 gap-3 px-4 py-3 text-sm border-b border-border last:border-b-0"
-                  >
-                    <span className="truncate">{client.gymName ?? "—"}</span>
-                    <span className="font-medium">{client.name}</span>
-                    <span className="truncate">{client.email}</span>
-                    <span>{formatINR(client.subscriptionAmount ?? 0)}</span>
-                    <span>{client.subscriptionEndsAt ? formatISTDate(client.subscriptionEndsAt) : "—"}</span>
-                    <span className="capitalize">{client.status ?? (client.subscriptionActive ? "active" : "pending")}</span>
+          <section className="rounded-2xl border border-border bg-card p-6">
+            <h2 className="font-display text-xl">Clients analysis</h2>
+            <div className="mt-4 rounded-xl border border-border overflow-hidden">
+              <div className="grid grid-cols-6 gap-3 px-4 py-3 text-xs uppercase tracking-[0.12em] text-muted-foreground border-b border-border">
+                <span>Gym</span>
+                <span>Client</span>
+                <span>Email</span>
+                <span>Plan amount</span>
+                <span>Ends</span>
+                <span>Status</span>
+              </div>
+              <div className="max-h-[360px] overflow-y-auto">
+                {pendingAdmins.length === 0 ? (
+                  <div className="px-4 py-6 text-sm text-muted-foreground">
+                    No clients provisioned yet.
                   </div>
-                ))
-              )}
+                ) : (
+                  pendingAdmins.map((client, idx) => (
+                    <div
+                      key={`${client.email}-${idx}`}
+                      className="grid grid-cols-6 gap-3 px-4 py-3 text-sm border-b border-border last:border-b-0"
+                    >
+                      <span className="truncate">{client.gymName ?? "—"}</span>
+                      <span className="font-medium">{client.name}</span>
+                      <span className="truncate">{client.email}</span>
+                      <span>{formatINR(client.subscriptionAmount ?? 0)}</span>
+                      <span>
+                        {client.subscriptionEndsAt ? formatISTDate(client.subscriptionEndsAt) : "—"}
+                      </span>
+                      <span className="capitalize">
+                        {client.status ?? (client.subscriptionActive ? "active" : "pending")}
+                      </span>
+                    </div>
+                  ))
+                )}
+              </div>
             </div>
-          </div>
-        </section>
+          </section>
         </div>
       </div>
     </>

@@ -10,6 +10,7 @@ import { formatINR } from "@/lib/india";
 import { useCollectionData } from "@/lib/firebase/useCollectionData";
 import { membersRepo } from "@/lib/firebase/repos";
 import { useInvoices } from "@/lib/invoicesStore";
+import { getMemberInvoices } from "@/lib/billing";
 
 export const Route = createFileRoute("/portal/settings")({
   component: PortalSettings,
@@ -20,9 +21,11 @@ function PortalSettings() {
   const { invoices } = useInvoices();
   const { rows: members } = useCollectionData(membersRepo);
   const memberRecord = members.find((member) => member.userId === user?.id || member.email === user?.email);
-  const latestInvoice = invoices.find(
-    (invoice) => invoice.memberId === memberRecord?.id || invoice.member === user?.name,
-  );
+  const latestInvoice = getMemberInvoices(invoices, {
+    memberId: memberRecord?.id,
+    userId: memberRecord?.userId ?? user?.id,
+    memberName: memberRecord?.name ?? user?.name,
+  }).sort((a, b) => b.issued.localeCompare(a.issued))[0];
   const [name, setName] = React.useState(user?.name ?? "");
   const [email, setEmail] = React.useState(user?.email ?? "");
 
