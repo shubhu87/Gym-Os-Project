@@ -1,0 +1,182 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    function userDoc() {
+      return get(/databases/$(database)/documents/users/$(request.auth.uid)).data;
+    }
+
+    function userRole() {
+      return isSignedIn() ? userDoc().role : null;
+    }
+
+    function userGymId() {
+      return isSignedIn() ? userDoc().gymId : null;
+    }
+
+    function isAdmin() {
+      return isSignedIn() && userRole() == "admin";
+    }
+
+    function isSuperadmin() {
+      return isSignedIn() && userRole() == "superadmin";
+    }
+
+    function isStaff() {
+      return isSignedIn() && (userRole() == "staff" || userRole() == "trainer");
+    }
+
+    function isOwner(uid) {
+      return isSignedIn() && request.auth.uid == uid;
+    }
+
+    function sameGym(gymId) {
+      return isSuperadmin() || (isSignedIn() && userGymId() != null && userGymId() == gymId);
+    }
+
+    function sameGymFromRequest() {
+      return isSuperadmin() || (
+        isSignedIn() &&
+        request.resource.data.gymId is string &&
+        userGymId() == request.resource.data.gymId
+      );
+    }
+
+    function sameGymFromResource() {
+      return isSuperadmin() || (
+        isSignedIn() &&
+        resource.data.gymId is string &&
+        userGymId() == resource.data.gymId
+      );
+    }
+
+    function canManageGymData() {
+      return isAdmin() || isSuperadmin();
+    }
+
+    match /users/{uid} {
+      allow read: if isOwner(uid) || isAdmin() || isSuperadmin();
+      allow create: if isOwner(uid) || isSuperadmin();
+      allow update: if isOwner(uid) || isAdmin() || isSuperadmin();
+      allow delete: if isSuperadmin();
+    }
+
+    match /superAdmins/{id} {
+      allow read, write: if isSuperadmin();
+    }
+
+    match /gyms/{id} {
+      allow read: if isSuperadmin() || (isSignedIn() && sameGym(id));
+      allow create, update, delete: if isSuperadmin();
+    }
+
+    match /pendingAdmins/{id} {
+      allow read: if isAdmin() || isSuperadmin();
+      allow write: if isSuperadmin();
+    }
+
+    match /plans/{id} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if canManageGymData();
+    }
+
+    match /subscriptions/{id} {
+      allow read: if isOwner(id) || isAdmin() || isSuperadmin();
+      allow create, update, delete: if isOwner(id) || isAdmin() || isSuperadmin();
+    }
+
+    match /members/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /memberships/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /invoices/{id} {
+      allow read: if isSignedIn();
+      allow create, update, delete: if canManageGymData();
+    }
+
+    match /payments/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /revenue/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /notifications/{id} {
+      allow read: if isSignedIn();
+      allow write: if canManageGymData();
+    }
+
+    match /trainers/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /staff/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /classes/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /classBookings/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /slots/{id} {
+      allow read: if isSignedIn();
+      allow write: if canManageGymData();
+    }
+
+    match /checkins/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update: if (canManageGymData() || isStaff()) && sameGymFromRequest();
+      allow delete: if canManageGymData() && sameGymFromResource();
+    }
+
+    match /inventory/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /inventoryMovements/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /assignments/{id} {
+      allow read: if isSignedIn() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /salaryRecords/{id} {
+      allow read: if canManageGymData() && sameGymFromResource();
+      allow create, update, delete: if canManageGymData() && sameGymFromRequest();
+    }
+
+    match /auditLogs/{id} {
+      allow read: if canManageGymData();
+      allow write: if isSuperadmin();
+    }
+
+    match /appSettings/{id} {
+      allow read: if isSignedIn();
+      allow write: if canManageGymData();
+    }
+  }
+}
