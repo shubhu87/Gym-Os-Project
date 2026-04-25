@@ -55,6 +55,7 @@ export type FirestoreUser = AuditFields & {
   name: string;
   role: AppUserRole;
   gymId?: string;
+  gymName?: string;
   phone?: string;
   avatarUrl?: string;
   locale: "en-IN";
@@ -108,7 +109,7 @@ export type PendingAdmin = AuditFields & {
   subscriptionStartedAt?: TimestampString;
   subscriptionEndsAt?: TimestampString;
   onboardedAt?: TimestampString;
-  status?: "pending" | "active" | "expired";
+  status?: "pending" | "active" | "expired" | "removed";
 };
 
 export type MembershipPlan = Plan &

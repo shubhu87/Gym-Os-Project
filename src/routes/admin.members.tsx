@@ -235,6 +235,7 @@ function MembersPage() {
         planName: selectedPlan?.name ?? "Custom billing",
         status: status === "Active" ? "active" : status === "Expired" ? "expired" : "trial",
         joined: todayISO(),
+        renews: renewsAt,
         joinedAt: todayISO(),
         renewsAt,
         initials: initialsOf(name),
@@ -262,15 +263,19 @@ function MembersPage() {
   async function handleDelete() {
     if (!confirmDel) return;
     const member = rows.find((item) => item.id === confirmDel.id);
-    setRows((prev) => prev.filter((item) => item.id !== confirmDel.id));
-    await membersRepo.remove(confirmDel.id);
-    await removeMemberBillingRecords({ memberId: confirmDel.id, userId: member?.userId });
-    await deleteMemberAccountData({
-      userId: member?.userId,
-      email: confirmDel.email,
-    });
-    toast.success(`${confirmDel.name} removed`);
-    setConfirmDel(null);
+    try {
+      setRows((prev) => prev.filter((item) => item.id !== confirmDel.id));
+      await membersRepo.remove(member ?? confirmDel.id);
+      await removeMemberBillingRecords({ memberId: confirmDel.id, userId: member?.userId });
+      await deleteMemberAccountData({
+        userId: member?.userId,
+        email: confirmDel.email,
+      });
+      toast.success(`${confirmDel.name} removed`);
+      setConfirmDel(null);
+    } catch (error) {
+      toast.error(error instanceof Error ? error.message : "Unable to remove member");
+    }
   }
 
   return (

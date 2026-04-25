@@ -3,6 +3,7 @@ import { deleteApp, initializeApp } from "firebase/app";
 import {
   getAuth,
   onAuthStateChanged,
+  sendPasswordResetEmail,
   signInWithEmailAndPassword,
   signOut as firebaseSignOut,
   updatePassword as firebaseUpdatePassword,
@@ -81,6 +82,8 @@ type AuthState = {
     subscriptionMonths: number;
     subscriptionAmount: number;
   }) => Promise<void>;
+  revokeAdminAccess: (input: { uid?: string; email: string; gymId?: string }) => Promise<void>;
+  sendAdminPasswordReset: (input: { email: string }) => Promise<void>;
 };
 
 const AuthContext = React.createContext<AuthState | null>(null);
@@ -123,11 +126,22 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           const profile = await getFirebaseProfileForBoot(fbUser);
           setUser(profile);
           localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
-        } catch {
-          // Prevent auth boot from hanging when Firestore profile read fails.
+        } catch (error) {
+          if (isAuthAccessRevokedError(error)) {
+            clearStoredAuthUser();
+            setUser(null);
+            await firebaseSignOut(auth).catch(() => undefined);
+            return;
+          }
+          if (!isOfflineFirestoreError(error)) {
+            clearStoredAuthUser();
+            setUser(null);
+            return;
+          }
+          // Prevent auth boot from hanging when Firestore temporarily goes offline.
           // Keep session usable with a minimal fallback profile until backend recovers.
-          const fallbackRole = getBootFallbackRole(fbUser);
           if (fbUser) {
+            const fallbackRole = getBootFallbackRole(fbUser);
             const fallback: AuthUser = {
               id: fbUser.uid,
               email: fbUser.email ?? "",
@@ -242,6 +256,13 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           localStorage.setItem(STORAGE_KEY, JSON.stringify(profile));
           return profile;
         } catch (error) {
+          if (isAuthAccessRevokedError(error)) {
+            clearStoredAuthUser();
+            setUser(null);
+            await firebaseSignOut(auth).catch(() => undefined);
+            throw error;
+          }
+
           const code =
             typeof error === "object" &&
             error &&
@@ -375,8 +396,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       const auth = getFirebaseAuth();
       if (auth) void firebaseSignOut(auth);
     }
-    localStorage.removeItem(STORAGE_KEY);
-    localStorage.removeItem(LEGACY_STORAGE_KEY);
+    clearStoredAuthUser();
     setUser(null);
   }, []);
 
@@ -606,6 +626,116 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
     [user],
   );
 
+  const revokeAdminAccess = React.useCallback(
+    async (input: { uid?: string; email: string; gymId?: string }) => {
+      const email = normalizeEmail(input.email);
+      if (!email) throw new Error("Admin email is required.");
+
+      if (useFirebaseBackend) {
+        const db = getFirebaseDb();
+        if (!db) throw new Error("Firebase is not configured.");
+
+        let adminUid = input.uid?.trim();
+        if (!adminUid) {
+          const userQuery = query(collection(db, collections.users), where("email", "==", email));
+          const snap = await getDocs(userQuery);
+          adminUid = snap.docs[0]?.id;
+        }
+        if (!adminUid) throw new Error("Admin account not found.");
+
+        const userRef = doc(db, collections.users, adminUid);
+        const userSnap = await getDoc(userRef);
+        if (!userSnap.exists()) throw new Error("Admin profile not found.");
+
+        const userData = userSnap.data() as { role?: Role; gymId?: string; status?: string };
+        if (userData.role !== "admin") {
+          throw new Error("Only admin accounts can be removed from this panel.");
+        }
+        if (!isActiveUserStatus(userData.status)) {
+          throw new Error("This admin account has already been removed.");
+        }
+
+        const now = new Date().toISOString();
+        const pendingRef = doc(db, collections.pendingAdmins, normalizedEmailId(email));
+        const pendingSnap = await getDoc(pendingRef);
+        const subscriptionsSnap = await getDocs(
+          query(collection(db, collections.subscriptions), where("adminUid", "==", adminUid)),
+        );
+
+        const writes: Promise<unknown>[] = [
+          setDoc(
+            userRef,
+            {
+              status: "suspended",
+              updatedAt: now,
+            },
+            { merge: true },
+          ),
+        ];
+
+        if (pendingSnap.exists()) {
+          writes.push(
+            setDoc(
+              pendingRef,
+              {
+                subscriptionActive: false,
+                subscriptionEndsAt: now,
+                status: "removed",
+                updatedAt: now,
+              },
+              { merge: true },
+            ),
+          );
+        }
+
+        subscriptionsSnap.docs.forEach((subscriptionDoc) => {
+          writes.push(
+            setDoc(
+              doc(db, collections.subscriptions, subscriptionDoc.id),
+              {
+                status: "cancelled",
+                endsAt: now,
+                autoRenew: false,
+                updatedAt: now,
+              },
+              { merge: true },
+            ),
+          );
+        });
+
+        await Promise.all(writes);
+        return;
+      }
+
+      const existing = accounts.find(
+        (account) => account.role === "admin" && normalizeEmail(account.email) === email,
+      );
+      if (!existing) throw new Error("Admin account not found.");
+      persistAccounts(accounts.filter((account) => account.id !== existing.id));
+    },
+    [accounts, persistAccounts],
+  );
+
+  const sendAdminPasswordReset = React.useCallback(
+    async (input: { email: string }) => {
+      const email = normalizeEmail(input.email);
+      if (!email) throw new Error("Admin email is required.");
+
+      if (useFirebaseBackend) {
+        const auth = getFirebaseAuth();
+        if (!auth) throw new Error("Firebase Auth is not configured.");
+        await sendPasswordResetEmail(auth, email);
+        return;
+      }
+
+      const existing = accounts.find(
+        (account) => account.role === "admin" && normalizeEmail(account.email) === email,
+      );
+      if (!existing) throw new Error("Admin account not found.");
+    },
+    [accounts],
+  );
+
   const value = React.useMemo(
     () => ({
       user,
@@ -617,6 +747,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       upsertMemberAccount,
       deleteMemberAccountData,
       repairCurrentUserProfile,
+      revokeAdminAccess,
+      sendAdminPasswordReset,
       provisionAdminProfile: async (input: {
         gymName?: string;
         name: string;
@@ -719,6 +851,8 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
       upsertMemberAccount,
       deleteMemberAccountData,
       repairCurrentUserProfile,
+      revokeAdminAccess,
+      sendAdminPasswordReset,
       persistAccounts,
       accounts,
     ],
@@ -751,7 +885,14 @@ async function getOrCreateFirebaseProfile(
   const ref = doc(db, collections.users, fbUser.uid);
   const snap = await getDoc(ref);
   if (snap.exists()) {
-    const data = snap.data() as { email: string; name: string; role: Role; gymId?: string };
+    const data = snap.data() as {
+      email: string;
+      name: string;
+      role: Role;
+      gymId?: string;
+      status?: string;
+    };
+    assertProfileAccess(data);
     if (data.role !== fallbackRole) {
       throw new Error("Use the correct login portal for this account.");
     }
@@ -834,7 +975,14 @@ async function getFirebaseProfileForBoot(fbUser: User) {
     return getOrCreateFirebaseProfile(fbUser, getBootFallbackRole(fbUser));
   }
 
-  const data = snap.data() as { email?: string; name?: string; role?: Role; gymId?: string };
+  const data = snap.data() as {
+    email?: string;
+    name?: string;
+    role?: Role;
+    gymId?: string;
+    status?: string;
+  };
+  assertProfileAccess(data);
   const role =
     superadminEmail && (fbUser.email ?? "").toLowerCase() === superadminEmail
       ? "superadmin"
@@ -923,6 +1071,28 @@ function isOfflineFirestoreError(error: unknown) {
   );
 }
 
+function isActiveUserStatus(status?: string) {
+  return !status || status === "active";
+}
+
+function assertProfileAccess(data: { role?: Role; status?: string }) {
+  if (isActiveUserStatus(data.status)) return;
+  throw createAuthAccessRevokedError(data.role);
+}
+
+function createAuthAccessRevokedError(role?: Role) {
+  const accountLabel = role === "admin" ? "admin" : "account";
+  const error = new Error(
+    `This ${accountLabel} has been removed or disabled. Contact the superadmin.`,
+  );
+  error.name = "AuthAccessRevokedError";
+  return error;
+}
+
+function isAuthAccessRevokedError(error: unknown) {
+  return error instanceof Error && error.name === "AuthAccessRevokedError";
+}
+
 function getCachedAuthUser() {
   try {
     const raw = localStorage.getItem(STORAGE_KEY) || localStorage.getItem(LEGACY_STORAGE_KEY);
@@ -948,6 +1118,11 @@ function getBootFallbackRole(fbUser: User): Role {
     return "superadmin";
   }
   return "member";
+}
+
+function clearStoredAuthUser() {
+  localStorage.removeItem(STORAGE_KEY);
+  localStorage.removeItem(LEGACY_STORAGE_KEY);
 }
 
 async function recoverExistingFirebaseAuthUserId(input: { email: string; password: string }) {
