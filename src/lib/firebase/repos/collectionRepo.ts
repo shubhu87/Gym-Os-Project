@@ -20,6 +20,7 @@ const DOC_ID_FIELD = "__docId";
 const gymScopedCollections = new Set([
   "members",
   "memberships",
+  "invoices",
   "payments",
   "revenue",
   "trainers",

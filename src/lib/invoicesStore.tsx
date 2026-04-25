@@ -1,7 +1,9 @@
 import * as React from "react";
+import { useAuth } from "@/lib/auth";
 import type { GymMember } from "@/lib/models/firestore";
-import { buildMemberInvoice, createPaymentFromInvoice } from "@/lib/billing";
-import { invoicesRepo, paymentsRepo, revenueRepo } from "@/lib/firebase/repos";
+import { buildMemberInvoice, createPaymentFromInvoice, getMemberInvoices } from "@/lib/billing";
+import { invoicesRepo, membersRepo, paymentsRepo, revenueRepo } from "@/lib/firebase/repos";
+import { useCollectionData } from "@/lib/firebase/useCollectionData";
 
 export type InvoiceStatus = "Paid" | "Pending" | "Overdue";
 export type PaymentModeLite =
@@ -100,26 +102,67 @@ function byNewest<T extends { updatedAt?: string; createdAt?: string }>(rows: T[
 }
 
 export function InvoicesProvider({ children }: { children: React.ReactNode }) {
+  const { user, isLoading: authLoading } = useAuth();
+  const { rows: members, loading: membersLoading } = useCollectionData(membersRepo);
   const [invoices, setInvoices] = React.useState<Invoice[]>([]);
   const [payments, setPayments] = React.useState<PaymentRecordLite[]>([]);
   const [revenue, setRevenue] = React.useState<RevenueEntryLite[]>([]);
+  const [invoicesReady, setInvoicesReady] = React.useState(false);
+  const syncingMemberIdsRef = React.useRef<Set<string>>(new Set());
 
   React.useEffect(() => {
     let active = true;
+
+    if (authLoading) {
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!user) {
+      setInvoices([]);
+      setInvoicesReady(false);
+      return () => {
+        active = false;
+      };
+    }
+
+    setInvoicesReady(false);
+
     void invoicesRepo.list().then((next) => {
-      if (active) setInvoices(byNewest(next));
+      if (active) {
+        setInvoices(byNewest(next));
+        setInvoicesReady(true);
+      }
     });
     const unsub = invoicesRepo.subscribe((next) => {
-      if (active) setInvoices(byNewest(next));
+      if (active) {
+        setInvoices(byNewest(next));
+        setInvoicesReady(true);
+      }
     });
     return () => {
       active = false;
       unsub();
     };
-  }, []);
+  }, [authLoading, user?.gymId, user?.id, user?.role]);
 
   React.useEffect(() => {
     let active = true;
+
+    if (authLoading) {
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!user) {
+      setPayments([]);
+      return () => {
+        active = false;
+      };
+    }
+
     void paymentsRepo.list().then((next) => {
       if (active) setPayments(byNewest(next));
     });
@@ -130,10 +173,24 @@ export function InvoicesProvider({ children }: { children: React.ReactNode }) {
       active = false;
       unsub();
     };
-  }, []);
+  }, [authLoading, user?.gymId, user?.id, user?.role]);
 
   React.useEffect(() => {
     let active = true;
+
+    if (authLoading) {
+      return () => {
+        active = false;
+      };
+    }
+
+    if (!user) {
+      setRevenue([]);
+      return () => {
+        active = false;
+      };
+    }
+
     void revenueRepo.list().then((next) => {
       if (active) setRevenue(byNewest(next));
     });
@@ -144,7 +201,7 @@ export function InvoicesProvider({ children }: { children: React.ReactNode }) {
       active = false;
       unsub();
     };
-  }, []);
+  }, [authLoading, user?.gymId, user?.id, user?.role]);
 
   const upsertInvoice = React.useCallback(async (invoice: Invoice) => {
     const now = new Date().toISOString();
@@ -270,6 +327,50 @@ export function InvoicesProvider({ children }: { children: React.ReactNode }) {
     },
     [invoices, upsertInvoice],
   );
+
+  React.useEffect(() => {
+    if (authLoading || membersLoading || !invoicesReady || !user || !members.length) return;
+
+    const targets = members.filter((member) => {
+      if (syncingMemberIdsRef.current.has(member.id)) return false;
+
+      const relatedInvoices = getMemberInvoices(invoices, {
+        memberId: member.id,
+        userId: member.userId,
+        memberName: member.name,
+      });
+      if (!relatedInvoices.length) return true;
+
+      const openInvoice = [...relatedInvoices]
+        .filter((invoice) => invoice.status !== "Paid")
+        .sort((a, b) => b.issued.localeCompare(a.issued))[0];
+      if (!openInvoice) return false;
+
+      const expected = buildMemberInvoice(member, invoices);
+      return (
+        openInvoice.gymId !== expected.gymId ||
+        openInvoice.member !== expected.member ||
+        openInvoice.memberId !== expected.memberId ||
+        openInvoice.userId !== expected.userId ||
+        openInvoice.planId !== expected.planId ||
+        openInvoice.planName !== expected.planName ||
+        openInvoice.amount !== expected.amount ||
+        openInvoice.due !== expected.due
+      );
+    });
+
+    if (!targets.length) return;
+
+    targets.forEach((member) => syncingMemberIdsRef.current.add(member.id));
+
+    void Promise.all(targets.map((member) => syncMemberInvoice(member)))
+      .catch((error) => {
+        console.error("Failed to sync member invoices from member data", error);
+      })
+      .finally(() => {
+        targets.forEach((member) => syncingMemberIdsRef.current.delete(member.id));
+      });
+  }, [authLoading, invoices, invoicesReady, members, membersLoading, syncMemberInvoice, user]);
 
   const removeMemberBillingRecords = React.useCallback(
     async (input: { memberId?: string; userId?: string }) => {
