@@ -25,7 +25,8 @@ import { collections } from "@/lib/firebase/collections";
 import {
   firebaseConfig,
   hasFirebaseConfig,
-  superadminEmail,
+  isConfiguredSuperadminEmail,
+  superadminEmails,
   useFirebaseBackend,
 } from "@/lib/firebase/config";
 
@@ -235,8 +236,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
           if (
             role === "superadmin" &&
             profile.role !== "superadmin" &&
-            superadminEmail &&
-            normalized === superadminEmail &&
+            isConfiguredSuperadminEmail(normalized) &&
             db
           ) {
             const patched: AuthUser = { ...profile, role: "superadmin" };
@@ -263,13 +263,18 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
             throw error;
           }
 
-          const code =
-            typeof error === "object" &&
-            error &&
-            "code" in error &&
-            typeof (error as { code?: unknown }).code === "string"
-              ? (error as { code: string }).code
-              : "";
+          const code = getFirebaseAuthErrorCode(error);
+          if (import.meta.env.DEV) {
+            console.error("Firebase sign-in failed", {
+              role,
+              code: code || "unknown",
+              projectId: firebaseConfig.projectId ?? "missing",
+              authDomain: firebaseConfig.authDomain ?? "missing",
+              email: normalized,
+              expectedSuperadminEmails: getConfiguredSuperadminLabel(),
+              error,
+            });
+          }
 
           if (role === "member") {
             if (code === "auth/user-not-found") {
@@ -302,6 +307,26 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
                 "Superadmin email is not registered in this Firebase project. Create it in Firebase Authentication first.",
               );
             }
+            if (code === "auth/user-disabled") {
+              throw new Error(
+                "The superadmin account exists in Firebase Authentication, but it is disabled.",
+              );
+            }
+            if (code === "auth/invalid-api-key") {
+              throw new Error(
+                `The Firebase Web API key does not match project ${getFirebaseProjectLabel()}. Verify VITE_FIREBASE_API_KEY and the selected Firebase web app.`,
+              );
+            }
+            if (code === "auth/app-not-authorized") {
+              throw new Error(
+                `This app is not authorized to use Firebase Authentication for project ${getFirebaseProjectLabel()}. Verify the web app config and authorized app setup.`,
+              );
+            }
+            if (code === "auth/configuration-not-found") {
+              throw new Error(
+                "Email/Password sign-in is not configured for this Firebase project. Enable it in Authentication > Sign-in method.",
+              );
+            }
             if (code === "auth/operation-not-allowed") {
               throw new Error("Email/Password sign-in is disabled in Firebase Authentication.");
             }
@@ -309,7 +334,7 @@ export function AuthProvider({ children }: { children: React.ReactNode }) {
               throw new Error("Too many failed attempts. Please wait and try again.");
             }
             throw new Error(
-              "Superadmin login failed due to Firebase configuration mismatch. Verify project keys and auth provider setup.",
+              `Superadmin login failed for Firebase project ${getFirebaseProjectLabel()}${code ? ` (${code})` : ""}. Verify VITE_FIREBASE_* keys, enable Email/Password in Firebase Authentication, and confirm ${getConfiguredSuperadminLabel()} exists in Firebase Auth.`,
             );
           }
 
@@ -897,8 +922,7 @@ async function getOrCreateFirebaseProfile(
       throw new Error("Use the correct login portal for this account.");
     }
     if (
-      superadminEmail &&
-      (fbUser.email ?? "").toLowerCase() === superadminEmail &&
+      isConfiguredSuperadminEmail(fbUser.email) &&
       data.role !== "superadmin"
     ) {
       await setDoc(
@@ -943,10 +967,7 @@ async function getOrCreateFirebaseProfile(
     uid: fbUser.uid,
     email: fbUser.email ?? "",
     name: fallbackName ?? fbUser.displayName ?? "User",
-    role:
-      superadminEmail && (fbUser.email ?? "").toLowerCase() === superadminEmail
-        ? "superadmin"
-        : fallbackRole,
+    role: isConfiguredSuperadminEmail(fbUser.email) ? "superadmin" : fallbackRole,
   });
   return {
     id: fbUser.uid,
@@ -984,9 +1005,7 @@ async function getFirebaseProfileForBoot(fbUser: User) {
   };
   assertProfileAccess(data);
   const role =
-    superadminEmail && (fbUser.email ?? "").toLowerCase() === superadminEmail
-      ? "superadmin"
-      : (data.role ?? getBootFallbackRole(fbUser));
+    isConfiguredSuperadminEmail(fbUser.email) ? "superadmin" : (data.role ?? getBootFallbackRole(fbUser));
   const repaired = await ensureFirestoreSchemaForUser({
     uid: fbUser.uid,
     email: data.email ?? fbUser.email ?? "",
@@ -1043,6 +1062,19 @@ async function firebaseAuthSignUpRest(input: { email: string; password: string }
 
 function normalizedEmailId(email: string) {
   return email.replace(/[^a-z0-9]/gi, "_");
+}
+
+function getFirebaseAuthErrorCode(error: unknown) {
+  return typeof error === "object" &&
+    error &&
+    "code" in error &&
+    typeof (error as { code?: unknown }).code === "string"
+    ? (error as { code: string }).code
+    : "";
+}
+
+function getFirebaseProjectLabel() {
+  return firebaseConfig.projectId ?? firebaseConfig.authDomain ?? "unknown";
 }
 
 function buildGymId(uid: string, email: string) {
@@ -1114,10 +1146,16 @@ function getBootFallbackRole(fbUser: User): Role {
   ) {
     return cached.role;
   }
-  if (superadminEmail && (fbUser.email ?? "").toLowerCase() === superadminEmail) {
+  if (isConfiguredSuperadminEmail(fbUser.email)) {
     return "superadmin";
   }
   return "member";
+}
+
+function getConfiguredSuperadminLabel() {
+  if (!superadminEmails.length) return "the configured superadmin email";
+  if (superadminEmails.length === 1) return superadminEmails[0];
+  return `one of the configured superadmin emails (${superadminEmails.join(", ")})`;
 }
 
 function clearStoredAuthUser() {
@@ -1134,13 +1172,7 @@ async function recoverExistingFirebaseAuthUserId(input: { email: string; passwor
     const creds = await signInWithEmailAndPassword(auth, input.email, input.password);
     return creds.user.uid;
   } catch (error) {
-    const code =
-      typeof error === "object" &&
-      error &&
-      "code" in error &&
-      typeof (error as { code?: unknown }).code === "string"
-        ? (error as { code: string }).code
-        : "";
+    const code = getFirebaseAuthErrorCode(error);
     if (code === "auth/wrong-password" || code === "auth/invalid-credential") {
       throw new Error(
         "This email already exists in Firebase Auth. Enter the existing member password to restore the Firestore profile.",

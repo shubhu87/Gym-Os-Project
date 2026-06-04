@@ -1,7 +1,29 @@
 export const useFirebaseBackend = import.meta.env.VITE_USE_FIREBASE_BACKEND === "true";
-export const superadminEmail = (import.meta.env.VITE_SUPERADMIN_EMAIL as string | undefined)
-  ?.trim()
-  .toLowerCase();
+
+function normalizeEmail(email: string) {
+  return email.trim().toLowerCase();
+}
+
+function parseConfiguredSuperadminEmails(value?: string) {
+  return Array.from(
+    new Set(
+      (value ?? "")
+        .split(",")
+        .map((email) => normalizeEmail(email))
+        .filter(Boolean),
+    ),
+  );
+}
+
+export const superadminEmails = parseConfiguredSuperadminEmails(
+  import.meta.env.VITE_SUPERADMIN_EMAIL as string | undefined,
+);
+export const superadminEmail = superadminEmails[0];
+
+export function isConfiguredSuperadminEmail(email?: string | null) {
+  if (!email) return false;
+  return superadminEmails.includes(normalizeEmail(email));
+}
 
 export const firebaseConfig = {
   apiKey: import.meta.env.VITE_FIREBASE_API_KEY as string | undefined,

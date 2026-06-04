@@ -5,6 +5,11 @@ import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { useAuth } from "@/lib/auth";
+import {
+  isConfiguredSuperadminEmail,
+  superadminEmail,
+  superadminEmails,
+} from "@/lib/firebase/config";
 import { ArrowRight, Loader2, ShieldCheck } from "lucide-react";
 
 export const Route = createFileRoute("/smg07")({
@@ -14,7 +19,7 @@ export const Route = createFileRoute("/smg07")({
 function SecretSuperadminLogin() {
   const { signIn, user, isLoading: authLoading } = useAuth();
   const navigate = useNavigate();
-  const [email, setEmail] = React.useState("");
+  const [email, setEmail] = React.useState(superadminEmail ?? "");
   const [password, setPassword] = React.useState("");
   const [error, setError] = React.useState<string | null>(null);
   const [loading, setLoading] = React.useState(false);
@@ -28,9 +33,19 @@ function SecretSuperadminLogin() {
   async function onSubmit(e: React.FormEvent) {
     e.preventDefault();
     setError(null);
+    const normalizedEmail = email.trim().toLowerCase();
+    if (superadminEmails.length > 0 && !isConfiguredSuperadminEmail(normalizedEmail)) {
+      setError(`Use one of the configured superadmin emails: ${superadminEmails.join(", ")}`);
+      return;
+    }
     setLoading(true);
     try {
-      await signIn({ email, password, role: "superadmin", name: "Sandesh" });
+      await signIn({
+        email: normalizedEmail,
+        password,
+        role: "superadmin",
+        name: buildSuperadminName(normalizedEmail),
+      });
       navigate({ to: "/superadmin" });
     } catch (err) {
       setError(err instanceof Error ? err.message : "Sign in failed");
@@ -67,6 +82,12 @@ function SecretSuperadminLogin() {
             onChange={(e) => setEmail(e.target.value)}
             required
           />
+          {superadminEmail ? (
+            <div className="text-xs text-muted-foreground">
+              Configured superadmin email{superadminEmails.length > 1 ? "s" : ""}:{" "}
+              {superadminEmails.join(", ")}
+            </div>
+          ) : null}
         </div>
         <div className="space-y-2">
           <Label htmlFor="super-password">Password</Label>
@@ -91,4 +112,12 @@ function SecretSuperadminLogin() {
       </form>
     </AuthShell>
   );
+}
+
+function buildSuperadminName(email: string) {
+  const localPart = email.split("@")[0]?.trim();
+  if (!localPart) return "Superadmin";
+  return localPart
+    .replace(/[._-]+/g, " ")
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 }

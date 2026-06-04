@@ -17,7 +17,13 @@ const firebaseToolsPath = path.join(
 
 const envPath = path.join(process.cwd(), ".env");
 const env = readEnvFile(envPath);
-const superadminEmail = normalizeEmail(env.VITE_SUPERADMIN_EMAIL || "");
+const superadminEmails = new Set(
+  String(env.VITE_SUPERADMIN_EMAIL || "")
+    .split(",")
+    .map((email) => normalizeEmail(email))
+    .filter(Boolean),
+);
+const primarySuperadminEmail = [...superadminEmails][0] || "";
 
 const firebaseTools = JSON.parse(fs.readFileSync(firebaseToolsPath, "utf8"));
 const accessToken = firebaseTools?.tokens?.access_token;
@@ -41,7 +47,7 @@ for (const user of authUsers) {
   let gymId;
   let gymName;
 
-  if (email === superadminEmail) {
+  if (superadminEmails.has(email)) {
     role = "superadmin";
   } else if (adminEmails.has(email)) {
     role = "admin";
@@ -73,7 +79,7 @@ await upsertDocument("gyms", defaultGymId, {
   status: "active",
   contactEmail:
     usersToUpsert.find((user) => user.role === "admin")?.email ||
-    superadminEmail ||
+    primarySuperadminEmail ||
     "admin@gymos.local",
   country: "IN",
   timezone,

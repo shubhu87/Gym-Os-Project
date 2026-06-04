@@ -1,0 +1,263 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SleepBuster - Smart Driver Alert System</title>
+
+<style>
+    body{
+        margin:0;
+        padding:0;
+        background:#0f172a;
+        font-family:Arial, sans-serif;
+        color:white;
+        text-align:center;
+    }
+
+    h1{
+        margin-top:20px;
+        font-size:38px;
+    }
+
+    p{
+        color:#cbd5e1;
+        margin-bottom:20px;
+    }
+
+    .container{
+        position:relative;
+        display:inline-block;
+    }
+
+    video{
+        width:700px;
+        max-width:95%;
+        border-radius:15px;
+        border:4px solid #38bdf8;
+    }
+
+    canvas{
+        position:absolute;
+        left:0;
+        top:0;
+    }
+
+    #status{
+        margin-top:20px;
+        font-size:30px;
+        font-weight:bold;
+    }
+
+    .alert{
+        color:#ff4d4d;
+    }
+
+    .safe{
+        color:#00ff99;
+    }
+
+    .info-box{
+        width:80%;
+        margin:auto;
+        margin-top:20px;
+        background:#1e293b;
+        padding:15px;
+        border-radius:10px;
+        font-size:20px;
+    }
+</style>
+</head>
+
+<body>
+
+<h1>SleepBuster 🚗</h1>
+<p>Smart Driver Alert System using Webcam</p>
+
+<div class="container">
+    <video id="video" autoplay muted playsinline></video>
+    <canvas id="canvas"></canvas>
+</div>
+
+<div id="status" class="safe">Driver is Alert ✅</div>
+
+<div class="info-box">
+    <p><strong>Eye Status:</strong> <span id="eyeStatus">Open</span></p>
+    <p><strong>Yawning Status:</strong> <span id="mouthStatus">Normal</span></p>
+</div>
+
+<!-- Alarm Sound -->
+<audio id="alarm">
+<source src="https://actions.google.com/sounds/v1/alarms/alarm_clock.ogg" type="audio/ogg">
+</audio>
+
+<!-- MediaPipe -->
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/face_mesh.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/camera_utils/camera_utils.js"></script>
+<script src="https://cdn.jsdelivr.net/npm/@mediapipe/drawing_utils/drawing_utils.js"></script>
+
+<script>
+
+const videoElement = document.getElementById('video');
+const canvasElement = document.getElementById('canvas');
+const canvasCtx = canvasElement.getContext('2d');
+
+const statusText = document.getElementById('status');
+const eyeStatus = document.getElementById('eyeStatus');
+const mouthStatus = document.getElementById('mouthStatus');
+
+const alarm = document.getElementById('alarm');
+
+let eyeClosedFrames = 0;
+let yawnFrames = 0;
+
+function distance(a, b){
+    return Math.sqrt(
+        Math.pow(a.x - b.x, 2) +
+        Math.pow(a.y - b.y, 2)
+    );
+}
+
+// Eye Aspect Ratio
+function getEAR(landmarks){
+
+    const leftEye = {
+        left: landmarks[33],
+        right: landmarks[133],
+        top1: landmarks[159],
+        bottom1: landmarks[145],
+        top2: landmarks[160],
+        bottom2: landmarks[144]
+    };
+
+    const vertical1 = distance(leftEye.top1, leftEye.bottom1);
+    const vertical2 = distance(leftEye.top2, leftEye.bottom2);
+    const horizontal = distance(leftEye.left, leftEye.right);
+
+    return (vertical1 + vertical2) / (2.0 * horizontal);
+}
+
+// Mouth Open Ratio
+function getMouthOpen(landmarks){
+    return distance(landmarks[13], landmarks[14]);
+}
+
+function triggerAlert(){
+    statusText.innerHTML = "⚠️ Drowsiness Detected!";
+    statusText.className = "alert";
+
+    alarm.play();
+}
+
+function normalState(){
+    statusText.innerHTML = "Driver is Alert ✅";
+    statusText.className = "safe";
+
+    alarm.pause();
+    alarm.currentTime = 0;
+}
+
+const faceMesh = new FaceMesh({
+    locateFile: (file) => {
+        return `https://cdn.jsdelivr.net/npm/@mediapipe/face_mesh/${file}`;
+    }
+});
+
+faceMesh.setOptions({
+    maxNumFaces:1,
+    refineLandmarks:true,
+    minDetectionConfidence:0.5,
+    minTrackingConfidence:0.5
+});
+
+faceMesh.onResults((results)=>{
+
+    canvasElement.width = videoElement.videoWidth;
+    canvasElement.height = videoElement.videoHeight;
+
+    canvasCtx.save();
+    canvasCtx.clearRect(0,0,canvasElement.width,canvasElement.height);
+
+    canvasCtx.drawImage(
+        results.image,
+        0,
+        0,
+        canvasElement.width,
+        canvasElement.height
+    );
+
+    if(results.multiFaceLandmarks.length > 0){
+
+        const landmarks = results.multiFaceLandmarks[0];
+
+        // Draw landmarks
+        for(const landmark of landmarks){
+
+            canvasCtx.beginPath();
+            canvasCtx.arc(
+                landmark.x * canvasElement.width,
+                landmark.y * canvasElement.height,
+                1,
+                0,
+                2 * Math.PI
+            );
+
+            canvasCtx.fillStyle = "#00ff99";
+            canvasCtx.fill();
+        }
+
+        const ear = getEAR(landmarks);
+        const mouthOpen = getMouthOpen(landmarks);
+
+        // Eye Detection
+        if(ear < 0.20){
+
+            eyeClosedFrames++;
+            eyeStatus.innerHTML = "Closed ❌";
+
+        }else{
+
+            eyeClosedFrames = 0;
+            eyeStatus.innerHTML = "Open ✅";
+        }
+
+        // Yawning Detection
+        if(mouthOpen > 0.06){
+
+            yawnFrames++;
+            mouthStatus.innerHTML = "Yawning ⚠️";
+
+        }else{
+
+            yawnFrames = 0;
+            mouthStatus.innerHTML = "Normal ✅";
+        }
+
+        // Drowsiness Logic
+        if(eyeClosedFrames > 15 || yawnFrames > 10){
+
+            triggerAlert();
+
+        }else{
+
+            normalState();
+        }
+    }
+
+    canvasCtx.restore();
+});
+
+const camera = new Camera(videoElement, {
+    onFrame: async () => {
+        await faceMesh.send({image: videoElement});
+    },
+    width:700,
+    height:500
+});
+
+camera.start();
+
+</script>
+
+</body>
+</html>
